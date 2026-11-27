@@ -1090,7 +1090,7 @@
     const assigned=new Set(slots.map(s=>lu.slots?.[s.id]?.playerId).filter(Boolean));
     const subs=activePlayers().filter(p=>!assigned.has(p.id)&&state.callups[matchId]?.[p.id]?.status==='Remplaçant').map(p=>({p,num:lu.playerNumbers?.[p.id]??p.number??'',yc:yellowCount(p.id),roles:rolesForPlayer(p.id)}));
     const canvas=document.createElement('canvas');
-    const W=1920,H=Math.max(1280,760+86*subs.length);
+    const W=1920,H=Math.max(1280,850+86*subs.length);
     canvas.width=W;canvas.height=H;
     const ctx=canvas.getContext('2d');
     const rect=(x,y,w,h,r,fill,stroke)=>{ctx.lineWidth=2;roundedRect(ctx,x,y,w,h,r,fill,stroke);};
