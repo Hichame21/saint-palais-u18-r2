@@ -34,7 +34,7 @@
   <header class="app-header">
     <div>
       <div class="eyebrow">SAINT-PALAIS-SUR-MER</div>
-      <h1>U18 R2 <small style="font-size:11px;color:#65756d;font-weight:700">V1.31.4</small></h1>
+      <h1>U18 R2 <small style="font-size:11px;color:#65756d;font-weight:700">V1.31.5</small></h1>
     </div>
     <div class="header-actions"><span id="syncBadge" class="sync-badge">Local</span><button id="coachBtn" class="btn small secondary" type="button">Accès coach</button><button id="authBtn" class="btn small secondary" type="button">Connexion</button><button id="backupBtn" class="icon-btn" aria-label="Sauvegarde">↥</button></div>
   </header>
@@ -1101,96 +1101,136 @@
   }
 
   function createLineupCanvas(matchId){
-    const m=match(matchId); if(!m)return null;
-    const lu=lineupForMatch(matchId,[]), slots=formationSlots(lu.formation);
-    const navy='#081f42', blue='#133b6b', ink='#102747', pale='#eff4f9', green='#287747';
-    const roleNames={captainId:'C',penaltyId:'P',freeKickId:'CF',cornerId:'CO'};
-    const rolesForPlayer=pid=>Object.entries(roleNames).filter(([k])=>lu.roles?.[k]===pid).map(([,v])=>v);
-    const yellowCount=pid=>activeYellows(pid,m.date).length;
+    const m=match(matchId);if(!m)return null;
+    const lu=lineupForMatch(matchId,[]),slots=formationSlots(lu.formation);
+    const navy='#061c3c', blue='#082f60', ink='#081f42', white='#f8fbff';
     const assigned=new Set(slots.map(s=>lu.slots?.[s.id]?.playerId).filter(Boolean));
-    const subs=activePlayers().filter(p=>!assigned.has(p.id)&&state.callups[matchId]?.[p.id]?.status==='Remplaçant').map(p=>({p,num:lu.playerNumbers?.[p.id]??p.number??'',yc:yellowCount(p.id),roles:rolesForPlayer(p.id)}));
-    const canvas=document.createElement('canvas');
-    const W=1920,H=Math.max(1280,850+86*subs.length);
-    canvas.width=W;canvas.height=H;
-    const ctx=canvas.getContext('2d');
-    const rect=(x,y,w,h,r,fill,stroke)=>{ctx.lineWidth=2;roundedRect(ctx,x,y,w,h,r,fill,stroke);};
-    const text=(s,x,y,size,color=ink,weight='normal',align='left',maxW)=>{ctx.font=weight+' '+size+'px Arial';ctx.fillStyle=color;ctx.textAlign=align;ctx.textBaseline='middle';if(maxW)ctx.fillText(String(s),x,y,maxW);else ctx.fillText(String(s),x,y);};
-    const fit=(s,x,y,size,maxW,color=ink,weight='bold',align='left')=>{let z=size;ctx.font=weight+' '+z+'px Arial';while(z>12&&ctx.measureText(String(s)).width>maxW){z--;ctx.font=weight+' '+z+'px Arial';}text(s,x,y,z,color,weight,align,maxW);};
-    const markers=(x,y,count,roles=[],center=true)=>{
-      const tokens=[];if(roles.includes('C'))tokens.push({label:'C',w:28});
-      for(let i=0;i<Math.min(count,5);i++)tokens.push({card:true,w:15});
-      if(count>5)tokens.push({label:'+'+(count-5),w:34});
-      roles.filter(v=>v!=='C').forEach(v=>tokens.push({label:v,w:30}));
-      const full=tokens.reduce((s,t)=>s+t.w,0)+Math.max(0,tokens.length-1)*6;
-      let xx=center?x-full/2:x;
-      tokens.forEach(t=>{if(t.card){rect(xx,y+2,15,23,3,'#ffdb25','#a27600');}else{rect(xx,y,t.w,27,13,t.label==='C'?'#ffdb25':navy,'#ffffff');text(t.label,xx+t.w/2,y+13,14,t.label==='C'?navy:'#fff','bold','center');}xx+=t.w+6;});
-      return full;
+    const subs=activePlayers().filter(p=>!assigned.has(p.id)&&state.callups[matchId]?.[p.id]?.status==='Remplaçant');
+    const yc=id=>activeYellows(id,m.date).length;
+    const roleName=id=>player(id)?.name||'—';
+    const W=1536,H=1024,scale=1.5;
+    const canvas=document.createElement('canvas');canvas.width=W*scale;canvas.height=H*scale;
+    const ctx=canvas.getContext('2d');ctx.scale(scale,scale);
+    const path=(points,fill,stroke,width=1)=>{ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=width;ctx.stroke();}};
+    const rr=(x,y,w,h,r,fill,stroke,width=1)=>{ctx.lineWidth=width;roundedRect(ctx,x,y,w,h,r,fill,stroke);};
+    const grad=(x,y,x2,y2,colors)=>{const g=ctx.createLinearGradient(x,y,x2,y2);colors.forEach((v,i)=>g.addColorStop(i/(colors.length-1),v));return g;};
+    const txt=(s,x,y,size,color=ink,weight='normal',align='left',maxW=0,italic=false)=>{
+      let z=size;const font=()=> (italic?'italic ':'')+weight+' '+z+'px Arial, sans-serif';
+      ctx.font=font();while(maxW&&z>10&&ctx.measureText(String(s)).width>maxW){z--;ctx.font=font();}
+      ctx.fillStyle=color;ctx.textAlign=align;ctx.textBaseline='middle';if(maxW)ctx.fillText(String(s),x,y,maxW);else ctx.fillText(String(s),x,y);
     };
-    ctx.fillStyle=pale;ctx.fillRect(0,0,W,H);
-    const grad=ctx.createLinearGradient(0,0,W,170);grad.addColorStop(0,navy);grad.addColorStop(1,blue);
-    ctx.fillStyle=grad;ctx.fillRect(0,0,W,166);
-    ctx.fillStyle='#3873a9';ctx.fillRect(0,160,W,6);
-    text('SAINT-PALAIS SPORT FOOTBALL',48,31,20,'#bcd5ef','bold');
-    fit('Saint-Palais-sur-Mer U18 R2',48,77,46,1370,'#fff');
-    fit([m.label,m.opponent,fmt(m.date),m.venue].filter(Boolean).join('  ·  '),48,129,26,1370,'#e1edf9','normal');
-    rect(W-330,32,280,100,22,'#ffffff','#dbe7f2');
-    text('FORMATION',W-190,59,18,blue,'bold','center');
-    fit(lu.formation,W-190,100,40,248,navy,'bold','center');
-    const px=40,py=200,pw=1260,ph=H-292;
-    rect(px,py,pw,ph,24,green);
-    ctx.save();roundedRect(ctx,px,py,pw,ph,24);ctx.clip();
-    for(let i=0;i<10;i++){ctx.fillStyle=i%2?'#307f4e':'#266f43';ctx.fillRect(px+i*pw/10,py,pw/10+1,ph);}
-    const inset=18, l=px+inset, t=py+inset, rw=pw-2*inset,rh=ph-2*inset,cx=px+pw/2,cy=py+ph/2;
-    ctx.strokeStyle='rgba(255,255,255,.82)';ctx.lineWidth=3.5;
-    ctx.strokeRect(l,t,rw,rh);
-    ctx.beginPath();ctx.moveTo(cx,t);ctx.lineTo(cx,t+rh);ctx.stroke();
-    ctx.beginPath();ctx.arc(cx,cy,Math.min(pw,ph)*.112,0,Math.PI*2);ctx.stroke();
-    ctx.strokeRect(l,cy-rh*.28,rw*.135,rh*.56);ctx.strokeRect(l+rw-rw*.135,cy-rh*.28,rw*.135,rh*.56);
-    ctx.strokeRect(l,cy-rh*.125,rw*.045,rh*.25);ctx.strokeRect(l+rw-rw*.045,cy-rh*.125,rw*.045,rh*.25);
-    for(const xx of [cx,l+rw*.09,l+rw*.91]){ctx.beginPath();ctx.arc(xx,cy,4,0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill();}
+    const line=(x,y,x2,y2,color=white,width=2)=>{ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x2,y2);ctx.strokeStyle=color;ctx.lineWidth=width;ctx.lineCap='round';ctx.stroke();};
+    const circle=(x,y,r,fill,stroke,w=1)=>{ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=w;ctx.stroke();}};
+    const shadow=(draw,blur=12,dy=5,color='rgba(8,31,66,.22)')=>{ctx.save();ctx.shadowColor=color;ctx.shadowBlur=blur;ctx.shadowOffsetY=dy;draw();ctx.restore();};
+    const icon=(name,x,y,s,color)=>{
+      ctx.save();ctx.translate(x,y);ctx.scale(s/32,s/32);ctx.lineJoin='round';ctx.lineCap='round';
+      const L=(a,b,c,d,w=2.6)=>line(a,b,c,d,color,w);
+      const R=(a,b,c,d,r=2)=>rr(a,b,c,d,r,null,color,2.4);
+      const C=(a,b,r,fill=color)=>circle(a,b,r,fill);
+      if(name==='calendar'){R(3,6,26,23,3);L(3,13,29,13);L(10,2,10,9);L(22,2,22,9);for(let i=0;i<3;i++)for(let j=0;j<2;j++)rr(8+i*7,16+j*6,3,3,0,color);}
+      else if(name==='opponent'){R(2,7,28,18,3);L(16,7,16,25);circle(16,16,4,null,color,2);L(5,12,8,12);L(24,20,27,20);L(12,2,20,2);L(12,30,20,30);}
+      else if(name==='away'){path([[1,15],[16,2],[31,15],[27,19],[16,9],[5,19]],color);path([[7,16],[16,9],[25,16],[25,30],[19,30],[19,20],[13,20],[13,30],[7,30]],color);}
+      else if(name==='people'){C(10,9,6);C(23,9,6);rr(1,17,18,14,7,color);rr(18,17,13,14,6,color);}
+      else if(name==='person'){C(16,8,6);rr(5,16,22,15,7,color);}
+      else if(name==='shirt'){path([[9,4],[13,2],[19,2],[23,4],[31,10],[26,18],[23,15],[23,31],[9,31],[9,15],[6,18],[1,10]],color);ctx.beginPath();ctx.arc(16,2,5,0,Math.PI);ctx.strokeStyle='#d6e5f4';ctx.lineWidth=1.4;ctx.stroke();}
+      else if(name==='star'){const p=[];for(let i=0;i<10;i++){let a=-Math.PI/2+i*Math.PI/5,r=i%2?7:16;p.push([16+Math.cos(a)*r,16+Math.sin(a)*r]);}path(p,color);}
+      else if(name==='whistle'){rr(4,12,16,15,7,color);path([[15,12],[29,3],[31,7],[20,19]],color);circle(11,19,3,'#eaf1f8');L(25,2,29,0);}
+      else if(name==='ball'){circle(16,16,14,null,color,2.8);const p=[];for(let i=0;i<5;i++){let a=-Math.PI/2+i*2*Math.PI/5;p.push([16+6*Math.cos(a),16+6*Math.sin(a)]);L(16+6*Math.cos(a),16+6*Math.sin(a),16+13*Math.cos(a),16+13*Math.sin(a),2);}path(p,color);}
+      else if(name==='flag'){L(5,3,5,29);path([[6,3],[29,13],[6,16]],color);L(2,30,12,30);}
+      else if(name==='tactic'){circle(6,23,4,null,color,2);circle(24,26,4,null,color,2);L(3,5,12,14);L(12,5,3,14);L(19,5,28,14);L(28,5,19,14);L(10,24,23,10);L(23,10,22,18);L(23,10,15,11);}
+      ctx.restore();
+    };
+    const crest=(x,y,w,h)=>{
+      ctx.save();ctx.translate(x,y);ctx.scale(w/112,h/134);
+      ctx.beginPath();ctx.moveTo(4,14);ctx.quadraticCurveTo(56,-8,108,14);ctx.lineTo(108,69);ctx.quadraticCurveTo(104,105,56,131);ctx.quadraticCurveTo(8,105,4,69);ctx.closePath();ctx.fillStyle='#061d42';ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=4;ctx.stroke();
+      ctx.save();ctx.clip();ctx.fillStyle='#fff';for(let i=0;i<3;i++)ctx.fillRect(22+i*32,55,14,80);ctx.restore();
+      rr(10,20,92,34,2,'#0b2850','#fff',1.2);
+      txt('ST PALAIS SPORT',56,30,10.5,'#fff','bold','center',86);
+      txt('FOOTBALL',56,44,13,'#fff','bold','center',88);
+      ctx.restore();
+    };
+    // Background and sweeping navy header.
+    ctx.fillStyle=grad(0,0,W,H,['#f5f8fb','#e2eaf3','#f9fbfe']);ctx.fillRect(0,0,W,H);
+    path([[0,117],[130,164],[0,198]],'#9bb5ce');
+    ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(W,0);ctx.lineTo(W,123);ctx.bezierCurveTo(1470,153,1320,128,1190,135);ctx.bezierCurveTo(850,153,420,150,0,149);ctx.closePath();ctx.fillStyle=grad(0,0,W,145,['#06234b','#03172f','#073568']);ctx.fill();
+    path([[1210,0],[1536,0],[1536,124],[1100,143]],'rgba(21,67,119,.25)');
+    crest(43,13,114,132);
+    txt('Saint-Palais-sur-Mer U18 R2',203,55,54,'#fff','bold','left',1000,true);
+    const d=parseDate(m.date);const dateLabel=d?new Intl.DateTimeFormat('fr-FR',{weekday:'long',day:'2-digit',month:'2-digit',year:'numeric'}).format(d):m.date;
+    const dateString=(m.label||'Match')+' · '+dateLabel.charAt(0).toUpperCase()+dateLabel.slice(1);
+    icon('calendar',205,96,31,'#fff');txt(dateString,250,112,26,'#fff','normal','left',320);
+    icon('opponent',582,96,31,'#fff');txt(m.opponent||'Adversaire à définir',624,112,26,'#fff','normal','left',205);
+    icon('away',842,96,32,'#fff');txt(m.venue||'—',886,112,26,'#fff','normal','left',280);
+    rr(1233,30,272,88,44,grad(1233,30,1505,118,['#082c58','#0c3c74']),'#a1c0dd',5);
+    txt('Formation',1335,56,24,'#fff','normal','center',185);
+    txt(lu.formation,1335,91,32,'#fff','bold','center',185);
+    icon('tactic',1433,48,53,'#fff');
+    // Horizontal pitch, retaining each actual saved tactical position.
+    const px=34,py=171,pw=1014,ph=680;
+    shadow(()=>rr(px-7,py+12,pw+10,ph+2,29,'#1c5d19'),12,13,'rgba(24,49,71,.3)');
+    rr(px,py,pw,ph,27,'#388d16');
+    ctx.save();roundedRect(ctx,px,py,pw,ph,27);ctx.clip();
+    for(let i=0;i<10;i++){ctx.fillStyle=grad(px,py,px,py+ph,i%2?['#6da922','#26730e']:['#4b9919','#358411']);ctx.fillRect(px+i*pw/10,py,pw/10+1,ph);}
+    // Procedural fine-grain grass, no external assets or network dependency.
+    const tex=document.createElement('canvas');tex.width=512;tex.height=344;const tc=tex.getContext('2d'),img=tc.createImageData(512,344);let seed=17321;
+    for(let i=0;i<img.data.length;i+=4){seed=(Math.imul(seed,1664525)+1013904223)>>>0;const k=seed>>>24;img.data[i]=k>128?220:12;img.data[i+1]=k>128?255:45;img.data[i+2]=k>128?140:0;img.data[i+3]=12+(k%38);}
+    tc.putImageData(img,0,0);ctx.drawImage(tex,px,py,pw,ph);
+    const l=px+24,t=py+20,r=px+pw-24,bt=py+ph-20,cx=(l+r)/2,cy=(t+bt)/2;
+    ctx.strokeStyle='#e2f1d8';ctx.lineWidth=3.4;ctx.strokeRect(l,t,r-l,bt-t);
+    line(cx,t,cx,bt,'#e2f1d8',3.4);circle(cx,cy,92,null,'#e2f1d8',3.4);
+    for(const side of [-1,1]){const xx=side===-1?l:r;ctx.strokeStyle='#e2f1d8';ctx.lineWidth=3.4;ctx.strokeRect(side===-1?xx:xx-90,cy-175,90,350);ctx.strokeRect(side===-1?xx:xx-33,cy-85,33,170);ctx.beginPath();ctx.arc(xx+(-side)*59,cy,66,side===-1?-1.03:Math.PI-1.03,side===-1?1.03:Math.PI+1.03);ctx.stroke();}
+    [[l,t,0,Math.PI/2],[r,t,Math.PI/2,Math.PI],[l,bt,-Math.PI/2,0],[r,bt,Math.PI,Math.PI*1.5]].forEach(([x,y,a,b])=>{ctx.beginPath();ctx.arc(x,y,24,a,b);ctx.strokeStyle='#e2f1d8';ctx.stroke();});
     ctx.restore();
+    const cardMarks=(x,y,count)=>{const n=Math.min(count,5);for(let i=0;i<n;i++)shadow(()=>rr(x+i*15,y,11,17,2,'#ffdb23','#a67b0a',.8),2,1);if(count>5)txt('+'+(count-5),x+n*15+2,y+9,13,'#fff','bold');};
     slots.forEach(s=>{
-      const e=lu.slots?.[s.id];if(!e?.playerId)return;
-      const p=player(e.playerId);if(!p)return;
-      const pos=slotPosition(lu,s), bw=202,bh=68;
-      const x=Math.max(px+bw/2+8,Math.min(px+pw-bw/2-8,px+pos.x/100*pw));
-      const y=Math.max(py+74,Math.min(py+ph-bh/2-10,py+pos.y/100*ph));
-      const num=lu.playerNumbers?.[p.id]??e.number??p.number??'';
-      const bx=x-bw/2,by=y-bh/2;
-      ctx.save();ctx.shadowColor='rgba(0,0,0,.24)';ctx.shadowBlur=12;ctx.shadowOffsetY=5;rect(bx,by,bw,bh,13,'#fff');ctx.restore();
-      rect(bx+4,by+4,49,bh-8,10,navy);
-      fit(num||'—',bx+28.5,y,28,43,'#fff','bold','center');
-      const words=String(p.name||'').trim().split(/\s+/), first=words.shift()||'', last=words.join(' ');
-      if(last){fit(first,bx+62,y-13,21,bw-70,navy);fit(last,bx+62,y+13,19,bw-70,ink);}
-      else fit(first,bx+62,y,22,bw-70,navy);
-      markers(x,by-32,yellowCount(p.id),rolesForPlayer(p.id));
+      const e=lu.slots?.[s.id];if(!e?.playerId)return;const p=player(e.playerId);if(!p)return;
+      const pos=slotPosition(lu,s),bw=182,bh=65;
+      const x=Math.max(px+bw/2+9,Math.min(px+pw-bw/2-9,px+pos.x*pw/100));
+      const y=Math.max(py+57,Math.min(py+ph-bh/2-12,py+pos.y*ph/100));
+      const bx=x-bw/2,by=y-bh/2,num=lu.playerNumbers?.[p.id]??e.number??p.number??'—';
+      shadow(()=>rr(bx,by,bw,bh,15,grad(bx,by,bx+bw,by+bh,['#fff','#eaf1f8']),'#fff',2),7,4,'rgba(6,30,52,.28)');
+      rr(bx+1,by+1,53,bh-2,15,grad(bx,by,bx+53,by+bh,['#0d3869','#041a3a']),'#fff',2);
+      txt(num||'—',bx+27,y,36,'#fff','bold','center',48);
+      const words=String(p.name||'').trim().split(/\s+/),first=words.shift()||'',last=words.join(' ');
+      if(last){txt(first,bx+64,y-12,20,ink,'bold','left',bw-72);txt(last,bx+64,y+12,17,ink,'normal','left',bw-72);}
+      else txt(first,bx+64,y,20,ink,'bold','left',bw-72);
+      const n=yc(p.id),cap=lu.roles?.captainId===p.id;
+      const mw=Math.min(n,5)*15+(n>5?25:0)+(cap?32:0);
+      if(n)cardMarks(x-mw/2,by-23,n);
+      if(cap){const cx=x+mw/2-14;circle(cx,by-15,16,'#0860c6','#c9e8ff',2);txt('C',cx,by-15,20,'#fff','bold','center');}
     });
-    const sx=1330,sw=550,sy=200;
-    const panel=(y,h,label)=>{rect(sx,y,sw,h,20,'#fff','#d4e0ea');rect(sx+1,y+1,sw-2,59,18,navy);ctx.fillStyle=navy;ctx.fillRect(sx+1,y+34,sw-2,26);text(label,sx+20,y+31,27,'#fff','bold');};
-    const benchH=Math.max(154,80+subs.length*86);panel(sy,benchH,'Remplaçants · '+subs.length);
-    subs.forEach((s,i)=>{
-      const yy=sy+70+i*86;
-      rect(sx+14,yy,sw-28,76,12,'#eef4f9');
-      rect(sx+22,yy+9,56,58,11,navy);
-      fit(s.num||'—',sx+50,yy+38,28,49,'#fff','bold','center');
-      fit(s.p.name,sx+90,yy+(s.yc||s.roles.length?22:38),24,sw-116,navy);
-      markers(sx+90,yy+40,s.yc,s.roles,false);
+    // Right-hand panels use the reference proportions; dense benches adapt rather than clip.
+    const sx=1078,sw=438,sy=167;const benchH=359,ry=559,rh=290;
+    const panel=(x,y,w,h,title,ico,ic)=>{shadow(()=>rr(x,y,w,h,22,'#f9fcff','#d0dce8',2),8,5);ctx.save();roundedRect(ctx,x,y,w,h,20);ctx.clip();ctx.fillStyle=grad(x,y,x+w,y+77,['#05234c','#082f60']);ctx.fillRect(x,y,w,77);ctx.restore();icon(ico,x+23,y+20,43,ic);txt(title,x+94,y+39,31,'#fff','bold','left',w-106);};
+    panel(sx,sy,sw,benchH,'Remplaçants · '+subs.length,'people','#fff');
+    const rowH=Math.min(75,Math.floor(252/Math.max(3,subs.length))-7),start=sy+89;
+    subs.forEach((p,i)=>{
+      const yy=start+i*(rowH+7),n=yc(p.id),num=lu.playerNumbers?.[p.id]??p.number??'—';
+      rr(sx+18,yy,sw-36,rowH,17,grad(sx,yy,sx+sw,yy+rowH,['#e8eff6','#dce6f0']));
+      const nb=Math.min(56,rowH-8);rr(sx+33,yy+(rowH-nb)/2,56,nb,12,grad(sx,yy,sx+90,yy+rowH,['#0c3b70','#061c3d']));
+      txt(num||'—',sx+61,yy+rowH/2,Math.min(31,rowH*.56),'#fff','bold','center',48);
+      const small=rowH<46;txt(p.name,sx+110,yy+rowH/2-(n&&!small?10:0),Math.min(24,rowH*.54),ink,'bold','left',sw-165-(small&&n?75:0));
+      if(n)cardMarks(small?sx+sw-104:sx+111,small?yy+(rowH-17)/2:yy+rowH-21,n);
+      icon('shirt',sx+sw-59,yy+(rowH-Math.min(35,rowH-5))/2,Math.min(35,rowH-5),blue);
     });
-    if(!subs.length)text('Aucun remplaçant',sx+22,sy+107,22,'#60758b');
-    const ry=sy+benchH+20;panel(ry,272,'Responsabilités du match');
-    [['Capitaine','captainId'],['Penalty','penaltyId'],['Coups francs','freeKickId'],['Corners','cornerId']].forEach(([label,key],i)=>{
-      const yy=ry+87+i*47;
-      text(label,sx+22,yy,21,blue,'bold');
-      fit(player(lu.roles?.[key])?.name||'—',sx+200,yy,21,sw-222,ink,'normal');
-      if(i<3){ctx.fillStyle='#e2eaf1';ctx.fillRect(sx+20,yy+24,sw-40,1);}
+    if(!subs.length)txt('Aucun remplaçant',sx+36,sy+120,23,'#536a83');
+    panel(sx+16,ry,sw-16,rh,'Responsabilités','star','#ffdd43');
+    [['Capitaine','captainId','person'],['Penalty','penaltyId','whistle'],['Coups francs','freeKickId','ball'],['Corners','cornerId','flag']].forEach(([label,key,ico],i)=>{
+      const yy=ry+95+i*48;icon(ico,sx+38,yy-14,29,navy);
+      txt(label+' :',sx+91,yy,23,ink,'bold','left',144);
+      txt(roleName(lu.roles?.[key]),sx+243,yy,22,ink,'normal','left',sw-259);
+      if(i<3)line(sx+36,yy+23,sx+sw-20,yy+23,'#ccd9e7',1);
     });
-    const ly=ry+292;panel(ly,148,'Légende');
-    markers(sx+22,ly+72,1,[],false);text('Carton jaune actif',sx+50,ly+85,20,ink);
-    markers(sx+292,ly+72,0,['C'],false);text('Capitaine',sx+330,ly+85,20,ink);
-    text('P : penalty   ·   CF : coup franc   ·   CO : corner',sx+22,ly+124,17,'#536a83','normal','left',sw-44);
-    ctx.fillStyle=navy;ctx.fillRect(0,H-64,W,64);
-    text('SAINT-PALAIS-SUR-MER  ·  U18 R2',42,H-31,22,'#fff','bold');
-    text('COMPOSITION DU MATCH',W-42,H-31,20,'#c7d9ec','bold','right');
+    // Swooping footer and footballer silhouette, matching the reference composition.
+    ctx.beginPath();ctx.moveTo(0,922);ctx.quadraticCurveTo(20,892,84,894);ctx.bezierCurveTo(680,887,1140,914,1536,866);ctx.lineTo(W,H);ctx.lineTo(0,H);ctx.closePath();ctx.fillStyle=grad(0,894,W,H,['#07264f','#041a37','#0c3260']);ctx.fill();
+    path([[730,1024],[1040,891],[1340,883],[1060,1024]],'rgba(24,72,132,.3)');
+    path([[1410,1024],[1518,897],[1536,878],[1536,911],[1440,1024]],'#dceaf8');
+    path([[1450,1024],[1536,934],[1536,947],[1465,1024]],'#426a98');
+    crest(40,908,82,99);
+    txt('Saint-Palais-sur-Mer U18 R2',171,933,36,'#fff','bold','left',950,true);
+    txt('Ensemble vers la victoire !',172,974,27,'#fff','normal','left',900,true);
+    path([[404,1000],[624,971],[543,987]],'#dfeaff');
+    ctx.save();ctx.translate(1375,947);ctx.rotate(.15);const sil='#6286b1';circle(8,-38,9,sil);path([[-6,-28],[16,-30],[23,-12],[4,9],[-14,-3]],sil);line(-3,-23,-25,-7,sil,9);line(-25,-7,-37,-16,sil,7);line(14,-22,35,-11,sil,8);line(35,-11,48,-18,sil,6);line(-5,5,-18,27,sil,12);line(-18,27,-43,40,sil,9);line(8,4,24,23,sil,11);line(24,23,13,48,sil,8);circle(46,45,10,sil);ctx.restore();
     return canvas;
   }
 
@@ -1791,12 +1831,12 @@
       let reloading=false;
       navigator.serviceWorker.addEventListener('controllerchange',()=>{
         if(reloading)return;
-        if(sessionStorage.getItem('swReloadV1314')==='1')return;
+        if(sessionStorage.getItem('swReloadV1315')==='1')return;
         reloading=true;
-        sessionStorage.setItem('swReloadV1314','1');
+        sessionStorage.setItem('swReloadV1315','1');
         location.reload();
       });
-      const reg=await navigator.serviceWorker.register('./sw.js?v=1314',{scope:'./',updateViaCache:'none'});
+      const reg=await navigator.serviceWorker.register('./sw.js?v=1315',{scope:'./',updateViaCache:'none'});
       await reg.update();
       if(reg.waiting) reg.waiting.postMessage({type:'SKIP_WAITING'});
     }catch(e){
