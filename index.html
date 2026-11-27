@@ -34,7 +34,7 @@
   <header class="app-header">
     <div>
       <div class="eyebrow">SAINT-PALAIS-SUR-MER</div>
-      <h1>U18 R2 <small style="font-size:11px;color:#65756d;font-weight:700">V1.31.3</small></h1>
+      <h1>U18 R2 <small style="font-size:11px;color:#65756d;font-weight:700">V1.31.4</small></h1>
     </div>
     <div class="header-actions"><span id="syncBadge" class="sync-badge">Local</span><button id="coachBtn" class="btn small secondary" type="button">Accès coach</button><button id="authBtn" class="btn small secondary" type="button">Connexion</button><button id="backupBtn" class="icon-btn" aria-label="Sauvegarde">↥</button></div>
   </header>
@@ -803,6 +803,9 @@
     '4-4-2':[
       {role:'ATT',count:2,top:12},{role:'MIL',count:4,top:39},{role:'DEF',count:4,top:67},{role:'GB',count:1,top:89}
     ],
+    '4-4-2 losange':[
+      {role:'ATT',count:2,top:12},{role:'MO',count:1,top:28},{role:'MC',count:2,top:43},{role:'MDF',count:1,top:58},{role:'DEF',count:4,top:73},{role:'GB',count:1,top:90}
+    ],
     '4-3-3':[
       {role:'ATT',count:3,top:12},{role:'MIL',count:3,top:41},{role:'DEF',count:4,top:68},{role:'GB',count:1,top:89}
     ],
@@ -885,7 +888,9 @@
   }
 
   function changeFormation(matchId,newFormation){
+    if(!Object.prototype.hasOwnProperty.call(FORMATIONS,newFormation))return;
     const current=lineupForMatch(matchId,[]);
+    if(current.formation===newFormation)return;
     const oldEntries=Object.entries(current.slots||{}).map(([slotId,e])=>({slotId,...e})).filter(e=>e.playerId);
     const oldGk=oldEntries.find(e=>e.slotId.startsWith('GB-'));
     const others=oldEntries.filter(e=>e!==oldGk);
@@ -894,7 +899,22 @@
     const gk=slots.find(s=>s.role==='GB');
     if(gk&&oldGk)newSlots[gk.id]={playerId:oldGk.playerId,number:oldGk.number||''};
     const fieldSlots=slots.filter(s=>s.role!=='GB').sort((a,b)=>b.top-a.top||a.index-b.index);
-    others.slice(0,fieldSlots.length).forEach((e,i)=>newSlots[fieldSlots[i].id]={playerId:e.playerId,number:e.number||''});
+    if(current.formation==='4-4-2 losange'||newFormation==='4-4-2 losange'){
+      const used=new Set();
+      const place=(slot,e)=>{if(!slot||!e||used.has(e.playerId)||newSlots[slot.id])return;newSlots[slot.id]={playerId:e.playerId,number:e.number||''};used.add(e.playerId);};
+      // Preserve the goalkeeper, defenders, attackers and matching midfield positions.
+      fieldSlots.forEach(slot=>place(slot,others.find(e=>e.slotId===slot.id)));
+      if(current.formation==='4-4-2'&&newFormation==='4-4-2 losange'){
+        [['MC-1','MIL-1'],['MDF-1','MIL-2'],['MO-1','MIL-3'],['MC-2','MIL-4']].forEach(([to,from])=>place(fieldSlots.find(s=>s.id===to),others.find(e=>e.slotId===from)));
+      }else if(current.formation==='4-4-2 losange'&&newFormation==='4-4-2'){
+        [['MIL-1','MC-1'],['MIL-2','MDF-1'],['MIL-3','MO-1'],['MIL-4','MC-2']].forEach(([to,from])=>place(fieldSlots.find(s=>s.id===to),others.find(e=>e.slotId===from)));
+      }
+      const oldOrder=formationSlots(current.formation).sort((a,b)=>b.top-a.top||a.index-b.index);
+      const remaining=oldOrder.map(s=>others.find(e=>e.slotId===s.id)).filter(e=>e&&!used.has(e.playerId));
+      fieldSlots.filter(s=>!newSlots[s.id]).forEach((slot,i)=>place(slot,remaining[i]));
+    }else{
+      others.slice(0,fieldSlots.length).forEach((e,i)=>newSlots[fieldSlots[i].id]={playerId:e.playerId,number:e.number||''});
+    }
     state.lineups[matchId]={formation:newFormation,slots:newSlots,positions:{},playerNumbers:{...(current.playerNumbers||{})},roles:{captainId:'',penaltyId:'',freeKickId:'',cornerId:'',...(current.roles||{})}};
     syncCallupFromLineup(matchId); persistQuiet(); renderCallups();
   }
@@ -1771,12 +1791,12 @@
       let reloading=false;
       navigator.serviceWorker.addEventListener('controllerchange',()=>{
         if(reloading)return;
-        if(sessionStorage.getItem('swReloadV1313')==='1')return;
+        if(sessionStorage.getItem('swReloadV1314')==='1')return;
         reloading=true;
-        sessionStorage.setItem('swReloadV1313','1');
+        sessionStorage.setItem('swReloadV1314','1');
         location.reload();
       });
-      const reg=await navigator.serviceWorker.register('./sw.js?v=1313',{scope:'./',updateViaCache:'none'});
+      const reg=await navigator.serviceWorker.register('./sw.js?v=1314',{scope:'./',updateViaCache:'none'});
       await reg.update();
       if(reg.waiting) reg.waiting.postMessage({type:'SKIP_WAITING'});
     }catch(e){
