@@ -27,13 +27,14 @@
 @media(max-width:640px){.header-actions .btn{padding:8px 9px;font-size:11px}.app-header h1{font-size:22px}}
 .opponent-hero{background:linear-gradient(135deg,#1e5d8e,#397aa7);color:#fff;border:0}.opponent-hero .muted{color:rgba(255,255,255,.82)}.opponent-status{border-radius:16px;padding:14px;margin:12px 0;border:1px solid var(--line)}.opponent-status.none_detected{background:#edf8f1;border-color:#b9dbc6}.opponent-status.suspended{background:#fde8e8;border-color:#e5aaaa}.opponent-status.incomplete{background:#fff8e8;border-color:#e6cd8f}.opponent-status.pending{background:#e7f2fb;border-color:#bdd5e8}.opponent-player{border:1px solid var(--line);border-radius:14px;padding:12px;background:#fff;margin-top:9px}.opponent-player strong{display:block}.opponent-sources{display:grid;gap:7px;margin-top:10px}.opponent-source{display:flex;align-items:center;justify-content:space-between;gap:9px;border:1px solid var(--line);border-radius:12px;padding:10px;background:#fff}.opponent-source a{color:var(--blue);font-weight:800;text-decoration:none;overflow-wrap:anywhere}.opponent-meta{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}.callup-row.status-suspendu{background:#fde8e8}.callup-row.status-suspendu select{background:#fff0f0;border:2px solid #c95858;font-weight:800;color:#8a2020}@media(max-width:640px){.bottom-nav button small{font-size:8px}.bottom-nav button{font-size:17px}}
 .readonly-mode .yellow-purge-action{display:none}
+.pitch{background:repeating-linear-gradient(90deg,#266f43 0 10%,#307f4e 10% 20%)}.slot-number-input,.bench-number-input{background:#081f42!important}.lineup-slot select.slot-player-select{color:#102747;font-size:9px}.slot-yellow-row,.bench-role-row{min-height:12px}.slot-yellow-boxes{gap:3px}.slot-yellow-box{width:8px;height:12px;background:#ffdb25;border:1px solid #a27600}.bench-player.numbered{background:#edf3f9}.bench-card h3{color:#081f42}.slot-role{background:rgba(8,31,66,.85)}
 </style>
 </head>
 <body>
   <header class="app-header">
     <div>
       <div class="eyebrow">SAINT-PALAIS-SUR-MER</div>
-      <h1>U18 R2 <small style="font-size:11px;color:#65756d;font-weight:700">V1.31.2</small></h1>
+      <h1>U18 R2 <small style="font-size:11px;color:#65756d;font-weight:700">V1.31.3</small></h1>
     </div>
     <div class="header-actions"><span id="syncBadge" class="sync-badge">Local</span><button id="coachBtn" class="btn small secondary" type="button">Accès coach</button><button id="authBtn" class="btn small secondary" type="button">Connexion</button><button id="backupBtn" class="icon-btn" aria-label="Sauvegarde">↥</button></div>
   </header>
@@ -1079,109 +1080,105 @@
     if(yc){ drawYellowCards(ctx,x+w-(yc*12)-12,y+12,yc); }
   }
 
-  async function shareLineupImage(matchId){
-    const m=match(matchId); if(!m)return;
-    const lu=lineupForMatch(matchId,[]); const slots=formationSlots(lu.formation);
-    const yellowCounts=Object.fromEntries(activePlayers().map(p=>[p.id,activeYellows(p.id,m.date).length]));
+  function createLineupCanvas(matchId){
+    const m=match(matchId); if(!m)return null;
+    const lu=lineupForMatch(matchId,[]), slots=formationSlots(lu.formation);
+    const navy='#081f42', blue='#133b6b', ink='#102747', pale='#eff4f9', green='#287747';
     const roleNames={captainId:'C',penaltyId:'P',freeKickId:'CF',cornerId:'CO'};
-    const rolesForPlayer=(pid)=>Object.entries(roleNames).filter(([k,v])=>lu.roles?.[k]===pid).map(([,v])=>v);
-    const subs=activePlayers().filter(p=>state.callups[matchId]?.[p.id]?.status==='Remplaçant').map(p=>({
-      id:p.id,name:p.name,num:lu.playerNumbers?.[p.id]??p.number??'',yc:yellowCounts[p.id]||0,roles:rolesForPlayer(p.id)
-    }));
-    const title=`${m.label}${m.opponent?' · '+m.opponent:''}`;
-
+    const rolesForPlayer=pid=>Object.entries(roleNames).filter(([k])=>lu.roles?.[k]===pid).map(([,v])=>v);
+    const yellowCount=pid=>activeYellows(pid,m.date).length;
+    const assigned=new Set(slots.map(s=>lu.slots?.[s.id]?.playerId).filter(Boolean));
+    const subs=activePlayers().filter(p=>!assigned.has(p.id)&&state.callups[matchId]?.[p.id]?.status==='Remplaçant').map(p=>({p,num:lu.playerNumbers?.[p.id]??p.number??'',yc:yellowCount(p.id),roles:rolesForPlayer(p.id)}));
     const canvas=document.createElement('canvas');
-    canvas.width=1800; canvas.height=1200;
+    const W=1920,H=Math.max(1280,760+86*subs.length);
+    canvas.width=W;canvas.height=H;
     const ctx=canvas.getContext('2d');
-    ctx.fillStyle='#f3f7f4'; ctx.fillRect(0,0,canvas.width,canvas.height);
-
-    ctx.fillStyle='#13271d';
-    ctx.font='bold 38px Arial';
-    ctx.textAlign='left'; ctx.textBaseline='top';
-    ctx.fillText('Saint-Palais-sur-Mer U18 R2',50,34);
-    ctx.font='22px Arial'; ctx.fillStyle='#4f6258';
-    ctx.fillText(`${title} · ${fmt(m.date)} · ${m.venue}`,50,84);
-    ctx.font='bold 22px Arial'; ctx.fillStyle='#0b5f3b';
-    ctx.fillText(`Formation ${lu.formation}`,1490,46);
-
-    const pitchX=50, pitchY=140, pitchW=1120, pitchH=980;
-    roundedRect(ctx,pitchX,pitchY,pitchW,pitchH,26,'#2f7d4f','#d9efe1');
-    ctx.strokeStyle='rgba(255,255,255,.85)'; ctx.lineWidth=3;
-    ctx.beginPath(); ctx.moveTo(pitchX+pitchW/2,pitchY); ctx.lineTo(pitchX+pitchW/2,pitchY+pitchH); ctx.stroke();
-    ctx.beginPath(); ctx.arc(pitchX+pitchW/2,pitchY+pitchH/2,90,0,Math.PI*2); ctx.stroke();
-    ctx.strokeRect(pitchX,pitchY+pitchH*0.22,85,pitchH*0.56);
-    ctx.strokeRect(pitchX+pitchW-85,pitchY+pitchH*0.22,85,pitchH*0.56);
-    ctx.strokeRect(pitchX,pitchY+pitchH*0.38,18,pitchH*0.24);
-    ctx.strokeRect(pitchX+pitchW-18,pitchY+pitchH*0.38,18,pitchH*0.24);
-
+    const rect=(x,y,w,h,r,fill,stroke)=>{ctx.lineWidth=2;roundedRect(ctx,x,y,w,h,r,fill,stroke);};
+    const text=(s,x,y,size,color=ink,weight='normal',align='left',maxW)=>{ctx.font=weight+' '+size+'px Arial';ctx.fillStyle=color;ctx.textAlign=align;ctx.textBaseline='middle';if(maxW)ctx.fillText(String(s),x,y,maxW);else ctx.fillText(String(s),x,y);};
+    const fit=(s,x,y,size,maxW,color=ink,weight='bold',align='left')=>{let z=size;ctx.font=weight+' '+z+'px Arial';while(z>12&&ctx.measureText(String(s)).width>maxW){z--;ctx.font=weight+' '+z+'px Arial';}text(s,x,y,z,color,weight,align,maxW);};
+    const markers=(x,y,count,roles=[],center=true)=>{
+      const tokens=[];if(roles.includes('C'))tokens.push({label:'C',w:28});
+      for(let i=0;i<Math.min(count,5);i++)tokens.push({card:true,w:15});
+      if(count>5)tokens.push({label:'+'+(count-5),w:34});
+      roles.filter(v=>v!=='C').forEach(v=>tokens.push({label:v,w:30}));
+      const full=tokens.reduce((s,t)=>s+t.w,0)+Math.max(0,tokens.length-1)*6;
+      let xx=center?x-full/2:x;
+      tokens.forEach(t=>{if(t.card){rect(xx,y+2,15,23,3,'#ffdb25','#a27600');}else{rect(xx,y,t.w,27,13,t.label==='C'?'#ffdb25':navy,'#ffffff');text(t.label,xx+t.w/2,y+13,14,t.label==='C'?navy:'#fff','bold','center');}xx+=t.w+6;});
+      return full;
+    };
+    ctx.fillStyle=pale;ctx.fillRect(0,0,W,H);
+    const grad=ctx.createLinearGradient(0,0,W,170);grad.addColorStop(0,navy);grad.addColorStop(1,blue);
+    ctx.fillStyle=grad;ctx.fillRect(0,0,W,166);
+    ctx.fillStyle='#3873a9';ctx.fillRect(0,160,W,6);
+    text('SAINT-PALAIS SPORT FOOTBALL',48,31,20,'#bcd5ef','bold');
+    fit('Saint-Palais-sur-Mer U18 R2',48,77,46,1370,'#fff');
+    fit([m.label,m.opponent,fmt(m.date),m.venue].filter(Boolean).join('  ·  '),48,129,26,1370,'#e1edf9','normal');
+    rect(W-330,32,280,100,22,'#ffffff','#dbe7f2');
+    text('FORMATION',W-190,59,18,blue,'bold','center');
+    fit(lu.formation,W-190,100,40,248,navy,'bold','center');
+    const px=40,py=200,pw=1260,ph=H-292;
+    rect(px,py,pw,ph,24,green);
+    ctx.save();roundedRect(ctx,px,py,pw,ph,24);ctx.clip();
+    for(let i=0;i<10;i++){ctx.fillStyle=i%2?'#307f4e':'#266f43';ctx.fillRect(px+i*pw/10,py,pw/10+1,ph);}
+    const inset=18, l=px+inset, t=py+inset, rw=pw-2*inset,rh=ph-2*inset,cx=px+pw/2,cy=py+ph/2;
+    ctx.strokeStyle='rgba(255,255,255,.82)';ctx.lineWidth=3.5;
+    ctx.strokeRect(l,t,rw,rh);
+    ctx.beginPath();ctx.moveTo(cx,t);ctx.lineTo(cx,t+rh);ctx.stroke();
+    ctx.beginPath();ctx.arc(cx,cy,Math.min(pw,ph)*.112,0,Math.PI*2);ctx.stroke();
+    ctx.strokeRect(l,cy-rh*.28,rw*.135,rh*.56);ctx.strokeRect(l+rw-rw*.135,cy-rh*.28,rw*.135,rh*.56);
+    ctx.strokeRect(l,cy-rh*.125,rw*.045,rh*.25);ctx.strokeRect(l+rw-rw*.045,cy-rh*.125,rw*.045,rh*.25);
+    for(const xx of [cx,l+rw*.09,l+rw*.91]){ctx.beginPath();ctx.arc(xx,cy,4,0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill();}
+    ctx.restore();
     slots.forEach(s=>{
-      const e=lu.slots?.[s.id]; if(!e?.playerId)return;
-      const p=player(e.playerId); if(!p)return;
-      const pos=slotPosition(lu,s);
-      const x=pitchX+(pos.x/100)*pitchW;
-      const y=pitchY+(pos.y/100)*pitchH;
+      const e=lu.slots?.[s.id];if(!e?.playerId)return;
+      const p=player(e.playerId);if(!p)return;
+      const pos=slotPosition(lu,s), bw=202,bh=68;
+      const x=Math.max(px+bw/2+8,Math.min(px+pw-bw/2-8,px+pos.x/100*pw));
+      const y=Math.max(py+74,Math.min(py+ph-bh/2-10,py+pos.y/100*ph));
       const num=lu.playerNumbers?.[p.id]??e.number??p.number??'';
-      const yc=yellowCounts[p.id]||0;
-      const roles=rolesForPlayer(p.id);
-      const boxW=150, boxH=54;
-      // markers
-      if(roles.includes('C')){
-        ctx.fillStyle='#ffffff';
-        ctx.beginPath(); ctx.arc(x,y-48,10,0,Math.PI*2); ctx.fill();
-        ctx.fillStyle='#0b5f3b'; ctx.font='bold 11px Arial'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText('C',x,y-48);
-      }
-      if(yc){ drawYellowCards(ctx,x-(yc*12)/2,y-65,yc); }
-      // box
-      roundedRect(ctx,x-boxW/2,y-boxH/2,boxW,boxH,12,'#ffffff','#ffffff');
-      roundedRect(ctx,x-boxW/2,y-boxH/2,34,boxH,12,'#183428');
-      ctx.fillStyle='#ffffff'; ctx.font='bold 20px Arial'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(num||'—',x-boxW/2+17,y);
-      ctx.fillStyle='#13271d'; ctx.font='bold 14px Arial'; ctx.textAlign='left'; ctx.textBaseline='top';
-      const lines=wrapText(ctx,p.name,100);
-      ctx.fillText(lines[0]||'',x-boxW/2+42,y-12);
-      if(lines[1]){ ctx.font='12px Arial'; ctx.fillStyle='#4f6258'; ctx.fillText(lines[1],x-boxW/2+42,y+6); }
-      if(roles.filter(r=>r!=='C').length){
-        let rx=x+boxW/2-10; const otherRoles=roles.filter(r=>r!=='C').reverse();
-        otherRoles.forEach(role=>{
-          const tw=Math.max(22,ctx.measureText(role).width+14);
-          rx -= tw;
-          roundedRect(ctx,rx,y+10,tw,16,8,'#e7f2fb');
-          ctx.fillStyle='#1e5d8e'; ctx.font='bold 10px Arial'; ctx.textAlign='center'; ctx.textBaseline='middle';
-          ctx.fillText(role,rx+tw/2,y+18);
-          rx -= 4;
-        });
-      }
+      const bx=x-bw/2,by=y-bh/2;
+      ctx.save();ctx.shadowColor='rgba(0,0,0,.24)';ctx.shadowBlur=12;ctx.shadowOffsetY=5;rect(bx,by,bw,bh,13,'#fff');ctx.restore();
+      rect(bx+4,by+4,49,bh-8,10,navy);
+      fit(num||'—',bx+28.5,y,28,43,'#fff','bold','center');
+      const words=String(p.name||'').trim().split(/\s+/), first=words.shift()||'', last=words.join(' ');
+      if(last){fit(first,bx+62,y-13,21,bw-70,navy);fit(last,bx+62,y+13,19,bw-70,ink);}
+      else fit(first,bx+62,y,22,bw-70,navy);
+      markers(x,by-32,yellowCount(p.id),rolesForPlayer(p.id));
     });
-
-    const sideX=1205, sideY=140, sideW=545, sideH=980;
-    roundedRect(ctx,sideX,sideY,sideW,sideH,20,'#ffffff','#dfe7e2');
-    ctx.fillStyle='#13271d'; ctx.font='bold 28px Arial'; ctx.textAlign='left'; ctx.textBaseline='top';
-    ctx.fillText(`Remplaçants · ${subs.length}`,sideX+24,sideY+24);
-    const chipW=236, chipH=88, gapX=18, gapY=16, startX=sideX+24, startY=sideY+72;
-    if(subs.length){
-      subs.forEach((s,idx)=>{
-        const col=idx%2, row=Math.floor(idx/2);
-        drawBenchChip(ctx,startX+col*(chipW+gapX),startY+row*(chipH+gapY),chipW,chipH,s.num,s.name,s.yc,s.roles);
-      });
-    } else {
-      ctx.fillStyle='#6b7972'; ctx.font='18px Arial'; ctx.fillText('Aucun remplaçant',startX,startY+12);
-    }
-
-    const roleY=sideY+sideH-180;
-    roundedRect(ctx,sideX+24,roleY,sideW-48,136,16,'#f8faf9','#dfe7e2');
-    ctx.fillStyle='#13271d'; ctx.font='bold 22px Arial'; ctx.fillText('Responsabilités',sideX+44,roleY+18);
-    ctx.font='18px Arial'; ctx.fillStyle='#4f6258';
-    const roleName=id=>player(id)?.name||'—';
-    [
-      ['Capitaine', roleName(lu.roles?.captainId)],
-      ['Penalty', roleName(lu.roles?.penaltyId)],
-      ['Coups francs', roleName(lu.roles?.freeKickId)],
-      ['Corners', roleName(lu.roles?.cornerId)]
-    ].forEach((row,i)=>{
-      const yy=roleY+56+i*18;
-      ctx.fillStyle='#13271d'; ctx.font='bold 16px Arial'; ctx.fillText(row[0]+' :',sideX+44,yy);
-      ctx.fillStyle='#4f6258'; ctx.font='16px Arial'; ctx.fillText(row[1],sideX+170,yy);
+    const sx=1330,sw=550,sy=200;
+    const panel=(y,h,label)=>{rect(sx,y,sw,h,20,'#fff','#d4e0ea');rect(sx+1,y+1,sw-2,59,18,navy);ctx.fillStyle=navy;ctx.fillRect(sx+1,y+34,sw-2,26);text(label,sx+20,y+31,27,'#fff','bold');};
+    const benchH=Math.max(154,80+subs.length*86);panel(sy,benchH,'Remplaçants · '+subs.length);
+    subs.forEach((s,i)=>{
+      const yy=sy+70+i*86;
+      rect(sx+14,yy,sw-28,76,12,'#eef4f9');
+      rect(sx+22,yy+9,56,58,11,navy);
+      fit(s.num||'—',sx+50,yy+38,28,49,'#fff','bold','center');
+      fit(s.p.name,sx+90,yy+(s.yc||s.roles.length?22:38),24,sw-116,navy);
+      markers(sx+90,yy+40,s.yc,s.roles,false);
     });
+    if(!subs.length)text('Aucun remplaçant',sx+22,sy+107,22,'#60758b');
+    const ry=sy+benchH+20;panel(ry,272,'Responsabilités du match');
+    [['Capitaine','captainId'],['Penalty','penaltyId'],['Coups francs','freeKickId'],['Corners','cornerId']].forEach(([label,key],i)=>{
+      const yy=ry+87+i*47;
+      text(label,sx+22,yy,21,blue,'bold');
+      fit(player(lu.roles?.[key])?.name||'—',sx+200,yy,21,sw-222,ink,'normal');
+      if(i<3){ctx.fillStyle='#e2eaf1';ctx.fillRect(sx+20,yy+24,sw-40,1);}
+    });
+    const ly=ry+292;panel(ly,148,'Légende');
+    markers(sx+22,ly+72,1,[],false);text('Carton jaune actif',sx+50,ly+85,20,ink);
+    markers(sx+292,ly+72,0,['C'],false);text('Capitaine',sx+330,ly+85,20,ink);
+    text('P : penalty   ·   CF : coup franc   ·   CO : corner',sx+22,ly+124,17,'#536a83','normal','left',sw-44);
+    ctx.fillStyle=navy;ctx.fillRect(0,H-64,W,64);
+    text('SAINT-PALAIS-SUR-MER  ·  U18 R2',42,H-31,22,'#fff','bold');
+    text('COMPOSITION DU MATCH',W-42,H-31,20,'#c7d9ec','bold','right');
+    return canvas;
+  }
 
+  async function shareLineupImage(matchId){
+    const m=match(matchId);if(!m)return;
+    const title=m.label+(m.opponent?' · '+m.opponent:'');
+    const canvas=createLineupCanvas(matchId);
+    if(!canvas)return;
     const blob = await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',0.94));
     if(!blob){ toast('Création du JPG impossible'); return; }
     const fileName=`composition-${(m.label||'match').replace(/[^a-z0-9-_]+/gi,'-').toLowerCase()}-${m.date}.jpg`;
@@ -1774,12 +1771,12 @@
       let reloading=false;
       navigator.serviceWorker.addEventListener('controllerchange',()=>{
         if(reloading)return;
-        if(sessionStorage.getItem('swReloadV1312')==='1')return;
+        if(sessionStorage.getItem('swReloadV1313')==='1')return;
         reloading=true;
-        sessionStorage.setItem('swReloadV1312','1');
+        sessionStorage.setItem('swReloadV1313','1');
         location.reload();
       });
-      const reg=await navigator.serviceWorker.register('./sw.js?v=1312',{scope:'./',updateViaCache:'none'});
+      const reg=await navigator.serviceWorker.register('./sw.js?v=1313',{scope:'./',updateViaCache:'none'});
       await reg.update();
       if(reg.waiting) reg.waiting.postMessage({type:'SKIP_WAITING'});
     }catch(e){
