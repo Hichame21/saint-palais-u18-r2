@@ -28,13 +28,14 @@
 .opponent-hero{background:linear-gradient(135deg,#1e5d8e,#397aa7);color:#fff;border:0}.opponent-hero .muted{color:rgba(255,255,255,.82)}.opponent-status{border-radius:16px;padding:14px;margin:12px 0;border:1px solid var(--line)}.opponent-status.none_detected{background:#edf8f1;border-color:#b9dbc6}.opponent-status.suspended{background:#fde8e8;border-color:#e5aaaa}.opponent-status.incomplete{background:#fff8e8;border-color:#e6cd8f}.opponent-status.pending{background:#e7f2fb;border-color:#bdd5e8}.opponent-player{border:1px solid var(--line);border-radius:14px;padding:12px;background:#fff;margin-top:9px}.opponent-player strong{display:block}.opponent-sources{display:grid;gap:7px;margin-top:10px}.opponent-source{display:flex;align-items:center;justify-content:space-between;gap:9px;border:1px solid var(--line);border-radius:12px;padding:10px;background:#fff}.opponent-source a{color:var(--blue);font-weight:800;text-decoration:none;overflow-wrap:anywhere}.opponent-meta{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}.callup-row.status-suspendu{background:#fde8e8}.callup-row.status-suspendu select{background:#fff0f0;border:2px solid #c95858;font-weight:800;color:#8a2020}@media(max-width:640px){.bottom-nav button small{font-size:8px}.bottom-nav button{font-size:17px}}
 .readonly-mode .yellow-purge-action{display:none}
 .pitch{background:repeating-linear-gradient(90deg,#266f43 0 10%,#307f4e 10% 20%)}.slot-number-input,.bench-number-input{background:#081f42!important}.lineup-slot select.slot-player-select{color:#102747;font-size:9px}.slot-yellow-row,.bench-role-row{min-height:12px}.slot-yellow-boxes{gap:3px}.slot-yellow-box{width:8px;height:12px;background:#ffdb25;border:1px solid #a27600}.bench-player.numbered{background:#edf3f9}.bench-card h3{color:#081f42}.slot-role{background:rgba(8,31,66,.85)}
+.match-roles{align-items:start}.role-multi{min-width:0}.role-title{display:block;font-size:9px;font-weight:900;color:#405249;text-transform:uppercase;letter-spacing:.03em;margin-bottom:3px}.role-multi details{border:1px solid #ced9d2;border-radius:8px;background:#fff;overflow:hidden}.role-multi summary{font-size:12px;padding:8px 7px;cursor:pointer;font-weight:700;color:#102747}.role-choices{max-height:225px;overflow:auto;padding:3px 6px;border-top:1px solid #dfe7e2}.match-roles .role-choice{display:flex;flex-direction:row;align-items:center;gap:6px;min-height:32px;font-size:12px;font-weight:600;text-transform:none;letter-spacing:0;border-bottom:1px solid #edf2ef;padding:4px 0}.match-roles .role-choice input{width:16px;min-width:16px;height:16px;margin:0;accent-color:#081f42}.role-selected{overflow-wrap:anywhere;font-size:11px;line-height:1.35;color:#536578;margin:4px 2px}.readonly-mode .role-choice input{pointer-events:none}
 </style>
 </head>
 <body>
   <header class="app-header">
     <div>
       <div class="eyebrow">SAINT-PALAIS-SUR-MER</div>
-      <h1>U18 R2 <small style="font-size:11px;color:#65756d;font-weight:700">V1.31.5</small></h1>
+      <h1>U18 R2 <small style="font-size:11px;color:#65756d;font-weight:700">V1.31.6</small></h1>
     </div>
     <div class="header-actions"><span id="syncBadge" class="sync-badge">Local</span><button id="coachBtn" class="btn small secondary" type="button">Accès coach</button><button id="authBtn" class="btn small secondary" type="button">Connexion</button><button id="backupBtn" class="icon-btn" aria-label="Sauvegarde">↥</button></div>
   </header>
@@ -958,31 +959,40 @@
     persistQuiet();
   }
 
-  function setLineupRole(matchId,role,playerId){
+  function roleIds(value){
+    return [...new Set((Array.isArray(value)?value:[value]).filter(id=>typeof id==='string'&&id))];
+  }
+  function roleDisplayNames(value){return roleIds(value).map(id=>player(id)?.name).filter(Boolean);}
+  function setLineupRole(matchId,role,playerId,checked=true){
+    if(!canEdit()){toast('Connexion propriétaire requise');return;}
     const lu=lineupForMatch(matchId,[]);
     const allowed=new Set(['captainId','penaltyId','freeKickId','cornerId']);
     if(!allowed.has(role))return;
-    if(role==='captainId' && playerId){
-      const isStarter=Object.values(lu.slots||{}).some(e=>e?.playerId===playerId);
-      if(!isStarter){toast('Le capitaine doit être titulaire');return;}
+    if(role==='captainId'){
+      if(playerId&&(!Object.values(lu.slots||{}).some(e=>e?.playerId===playerId)||!availabilityAllowsSelection(matchId,playerId))){toast('Le capitaine doit être titulaire');return;}
+      lu.roles[role]=playerId||'';
+    }else{
+      const ids=roleIds(lu.roles[role]);
+      if(checked){
+        const status=state.callups[matchId]?.[playerId]?.status;
+        const isStarter=Object.values(lu.slots||{}).some(e=>e?.playerId===playerId);
+        if(!playerId||(!isStarter&&status!=='Remplaçant')||!availabilityAllowsSelection(matchId,playerId)){toast('Choisis un joueur convoqué et disponible');return;}
+        if(!ids.includes(playerId))ids.push(playerId);
+      }else if(ids.includes(playerId)){ids.splice(ids.indexOf(playerId),1);}
+      lu.roles[role]=ids;
     }
-    if(playerId && role!=='captainId'){
-      const status=state.callups[matchId]?.[playerId]?.status;
-      const isStarter=Object.values(lu.slots||{}).some(e=>e?.playerId===playerId);
-      if(!isStarter && status!=='Remplaçant'){toast('Choisis un joueur titulaire ou remplaçant');return;}
-    }
-    lu.roles[role]=playerId||'';
-    persistQuiet(); renderCallups();
+    persistQuiet();renderCallups();
+    if(role!=='captainId'){const detail=document.querySelector('[data-role-picker="'+role+'"]');if(detail)detail.open=true;}
   }
 
-  function lineupRoleLabels(lu,playerId){
+  function lineupRoleLabels(lu,playerId,includeCaptain=true){
     if(!playerId)return '';
-    const r=lu.roles||{}; const out=[];
-    if(r.captainId===playerId)out.push('C');
-    if(r.penaltyId===playerId)out.push('P');
-    if(r.freeKickId===playerId)out.push('CF');
-    if(r.cornerId===playerId)out.push('CO');
-    return out.map(x=>`<span class="role-chip">${x}</span>`).join('');
+    const r=lu.roles||{};const out=[];
+    if(includeCaptain&&r.captainId===playerId)out.push('C');
+    if(roleIds(r.penaltyId).includes(playerId))out.push('P');
+    if(roleIds(r.freeKickId).includes(playerId))out.push('CF');
+    if(roleIds(r.cornerId).includes(playerId))out.push('CO');
+    return out.map(x=>'<span class="role-chip">'+x+'</span>').join('');
   }
 
   function lineupSummaryText(matchId){
@@ -1000,7 +1010,7 @@
       const num=lu.playerNumbers?.[p.id]??p.number??''; const y=yellowCounts[p.id]||0;
       return `${num?'#'+num+' ':''}${p.name}${y?' · '+y+' jaune'+(y>1?'s':''):''}`;
     });
-    const roleName=id=>player(id)?.name||'—';
+    const roleName=value=>roleDisplayNames(value).join(' / ')||'—';
     return [
       `SAINT-PALAIS-SUR-MER U18 R2`,
       `${m.label}${m.opponent?' · '+m.opponent:''} · ${fmt(m.date)} · ${m.venue}`,
@@ -1107,7 +1117,7 @@
     const assigned=new Set(slots.map(s=>lu.slots?.[s.id]?.playerId).filter(Boolean));
     const subs=activePlayers().filter(p=>!assigned.has(p.id)&&state.callups[matchId]?.[p.id]?.status==='Remplaçant');
     const yc=id=>activeYellows(id,m.date).length;
-    const roleName=id=>player(id)?.name||'—';
+    const roleName=value=>roleDisplayNames(value).join(' / ')||'—';
     const W=1536,H=1024,scale=1.5;
     const canvas=document.createElement('canvas');canvas.width=W*scale;canvas.height=H*scale;
     const ctx=canvas.getContext('2d');ctx.scale(scale,scale);
@@ -1218,7 +1228,16 @@
     [['Capitaine','captainId','person'],['Penalty','penaltyId','whistle'],['Coups francs','freeKickId','ball'],['Corners','cornerId','flag']].forEach(([label,key,ico],i)=>{
       const yy=ry+95+i*48;icon(ico,sx+38,yy-14,29,navy);
       txt(label+' :',sx+91,yy,23,ink,'bold','left',144);
-      txt(roleName(lu.roles?.[key]),sx+243,yy,22,ink,'normal','left',sw-259);
+      const names=roleDisplayNames(lu.roles?.[key]);
+      if(names.length<=1){txt(names[0]||'—',sx+243,yy,22,ink,'normal','left',sw-259);}
+      else{
+        const maxW=sw-259;
+        let size=18,lines=[];
+        const wrap=()=>{ctx.font='normal '+size+'px Arial, sans-serif';const out=[];let current='';for(const name of names){const candidate=current?current+' / '+name:name;if(current&&ctx.measureText(candidate).width>maxW){out.push(current);current=name;}else current=candidate;}if(current)out.push(current);return out;};
+        lines=wrap();while(size>6&&lines.length*(size+2)>42){size--;lines=wrap();}
+        const step=Math.min(size+2,42/lines.length);
+        lines.forEach((v,j)=>txt(v,sx+243,yy+(j-(lines.length-1)/2)*step,size,ink,'normal','left',maxW));
+      }
       if(i<3)line(sx+36,yy+23,sx+sw-20,yy+23,'#ccd9e7',1);
     });
     // Swooping footer and footballer silhouette, matching the reference composition.
@@ -1262,7 +1281,7 @@
     const m=match(matchId); if(!m)return;
     const lu=lineupForMatch(matchId,[]); const slots=formationSlots(lu.formation);
     const yellowCounts=Object.fromEntries(activePlayers().map(p=>[p.id,activeYellows(p.id,m.date).length]));
-    const roleName=id=>esc(player(id)?.name||'—');
+    const roleName=value=>esc(roleDisplayNames(value).join(' / ')||'—');
     const field=slots.map(s=>{
       const e=lu.slots?.[s.id]; if(!e?.playerId)return '';
       const p=player(e.playerId); if(!p)return '';
@@ -1376,13 +1395,20 @@
     const formationOptions=Object.keys(FORMATIONS).map(f=>`<option value="${f}" ${f===lineup.formation?'selected':''}>${f}</option>`).join('');
     const starterIds=new Set(Object.values(lineup.slots||{}).map(e=>e?.playerId).filter(Boolean));
     const squadPlayers=activePlayers().filter(p=>starterIds.has(p.id)||state.callups[sel]?.[p.id]?.status==='Remplaçant');
-    const roleOptions=(selected,starterOnly=false)=>`<option value="">— Aucun —</option>`+(starterOnly?squadPlayers.filter(p=>starterIds.has(p.id)):squadPlayers).map(p=>`<option value="${p.id}" ${p.id===selected?'selected':''}>${esc(p.name)}</option>`).join('');
-    const rolesHtml=`<div class="match-roles"><label>Capitaine<select data-lineup-role="captainId">${roleOptions(lineup.roles?.captainId,true)}</select></label><label>Penalty<select data-lineup-role="penaltyId">${roleOptions(lineup.roles?.penaltyId)}</select></label><label>Coups francs<select data-lineup-role="freeKickId">${roleOptions(lineup.roles?.freeKickId)}</select></label><label>Corners<select data-lineup-role="cornerId">${roleOptions(lineup.roles?.cornerId)}</select></label></div>`;
+    const roleOptions=(selected,starterOnly=false)=>'<option value="">— Aucun —</option>'+(starterOnly?squadPlayers.filter(p=>starterIds.has(p.id)):squadPlayers).filter(p=>availabilityAllowsSelection(sel,p.id)).map(p=>'<option value="'+esc(p.id)+'" '+(p.id===selected?'selected':'')+'>'+esc(p.name)+'</option>').join('');
+    const multiRole=(key,label)=>{
+      const ids=roleIds(lineup.roles?.[key]), names=roleDisplayNames(ids);
+      const candidates=squadPlayers.filter(p=>availabilityAllowsSelection(sel,p.id));
+      const entries=[...candidates,...ids.filter(id=>!candidates.some(p=>p.id===id)).map(id=>player(id)||{id,name:'Joueur non disponible'})];
+      const choices=entries.map(p=>'<label class="role-choice"><input type="checkbox" data-role-multi="'+key+'" data-role-player="'+esc(p.id)+'" '+(ids.includes(p.id)?'checked':'')+'><span>'+esc(p.name)+(candidates.some(x=>x.id===p.id)?'':' (hors sélection)')+'</span></label>').join('');
+      return '<div class="role-multi"><span class="role-title">'+label+'</span><details data-role-picker="'+key+'"><summary>'+ (ids.length?ids.length+' sélectionné'+(ids.length>1?'s':''):'— Aucun —')+'</summary><div class="role-choices">'+(choices||'<span class="muted">Aucun joueur convoqué.</span>')+'</div></details><div class="role-selected">'+esc(names.join(' · ')||'')+'</div></div>';
+    };
+    const rolesHtml='<div class="match-roles"><label>Capitaine<select data-lineup-role="captainId">'+roleOptions(lineup.roles?.captainId,true)+'</select></label>'+multiRole('penaltyId','Penalty')+multiRole('freeKickId','Coups francs')+multiRole('cornerId','Corners')+'</div>';
     const slotNodes=slots.map(slot=>{
       const entry=lineup.slots[slot.id]||{}; const p=player(entry.playerId); const yc=p?(yellowCounts[p.id]||0):0; const isCaptain=!!p&&lineup.roles?.captainId===p.id;
       const opts=`<option value="">— Choisir —</option>`+eligible.map(x=>`<option value="${x.id}" ${x.id===entry.playerId?'selected':''}>${esc(x.name)}</option>`).join('');
       const pos=slotPosition(lineup,slot);
-      return `<div class="lineup-slot" data-slot-id="${slot.id}" data-x="${pos.x}" data-y="${pos.y}" style="left:${pos.x}%;top:${pos.y}%"><button type="button" class="slot-role" data-drag-slot="${slot.id}" title="Déplacer ${slot.role} — glisser ou utiliser les flèches">↕ ${esc(slot.role)}</button><div class="slot-yellow-row">${isCaptain?'<span class="captain-badge">C</span>':''}${yellowBoxes(yc)}</div><div class="slot-control"><input class="slot-number-input" aria-label="Numéro ${slot.role}" type="number" min="1" max="99" inputmode="numeric" data-lineup-number="${slot.id}" value="${entry.number||''}" ${p?'':'disabled'} placeholder="#"><select class="slot-player-select" data-lineup-player="${slot.id}" aria-label="Joueur ${slot.role}">${opts}</select></div></div>`;
+      return `<div class="lineup-slot" data-slot-id="${slot.id}" data-x="${pos.x}" data-y="${pos.y}" style="left:${pos.x}%;top:${pos.y}%"><button type="button" class="slot-role" data-drag-slot="${slot.id}" title="Déplacer ${slot.role} — glisser ou utiliser les flèches">↕ ${esc(slot.role)}</button><div class="slot-yellow-row">${isCaptain?'<span class="captain-badge">C</span>':''}${p?lineupRoleLabels(lineup,p.id,false):''}${yellowBoxes(yc)}</div><div class="slot-control"><input class="slot-number-input" aria-label="Numéro ${slot.role}" type="number" min="1" max="99" inputmode="numeric" data-lineup-number="${slot.id}" value="${entry.number||''}" ${p?'':'disabled'} placeholder="#"><select class="slot-player-select" data-lineup-player="${slot.id}" aria-label="Joueur ${slot.role}">${opts}</select></div></div>`;
     }).join('');
     const assignedIds=new Set(Object.values(lineup.slots||{}).map(x=>x?.playerId).filter(Boolean));
     const pitchHtml=`<div class="lineup-toolbar"><label>Formation<select id="formationSelect">${formationOptions}</select></label><div class="lineup-share-actions"><button type="button" id="copyLineup" class="btn secondary small">Copier la compo</button><button type="button" id="shareLineup" class="btn secondary small">Partager</button><button type="button" id="resetPositions" class="btn secondary small position-reset">Réinitialiser positions</button></div><div class="lineup-help"><strong>Placement libre :</strong> attrape le petit ↕ au-dessus d’une étiquette pour la déplacer. Les flèches du clavier permettent aussi un réglage fin.</div></div>${rolesHtml}${assignedIds.size!==11?`<div class="pitch-warning">${assignedIds.size}/11 joueurs placés sur le terrain.</div>`:''}<div class="pitch-wrap"><div class="pitch-scroll"><div class="pitch"><div class="pitch-box left"></div><div class="pitch-box right"></div><div class="pitch-goal left"></div><div class="pitch-goal right"></div>${slotNodes}</div></div><div class="bench-grid"><div class="bench-card"><h3>Remplaçants · ${substitutes.length}</h3><div class="bench-list">${substitutes.map(p=>{const num=lineup.playerNumbers?.[p.id]??p.number??'';const yc=yellowCounts[p.id]||0;return `<div class="bench-player numbered"><input class="bench-number-input" type="number" min="1" max="99" inputmode="numeric" aria-label="Numéro ${esc(p.name)}" data-bench-number="${p.id}" value="${num}" placeholder="#"><div class="bench-player-main"><div class="bench-role-row">${lineupRoleLabels(lineup,p.id)}${yellowBoxes(yc)}</div><button class="player-name-btn" onclick="window.App.playerProfile('${p.id}')">${esc(p.name)}</button></div><span class="pill blue">R</span></div>`}).join('')||'<span class="muted">Aucun remplaçant.</span>'}</div></div><div class="bench-card"><h3>Indisponibles / suspendus</h3><div class="bench-list">${unavailable.map(p=>`<div class="bench-player unavailable"><button class="player-name-btn" onclick="window.App.playerProfile('${p.id}')">${esc(p.name)}</button><span class="pill amber">Indispo.</span></div>`).join('')}${suspended.map(p=>`<div class="bench-player suspended"><button class="player-name-btn" onclick="window.App.playerProfile('${p.id}')">${esc(p.name)}</button><span class="pill red">Suspendu</span></div>`).join('')||(!unavailable.length?'<span class="muted">Aucun.</span>':'')}</div></div></div></div>`;
@@ -1399,6 +1425,7 @@
     const cl=el.querySelector('#copyLineup'); if(cl)cl.onclick=()=>copyLineupSummary(sel);
     const sl=el.querySelector('#shareLineup'); if(sl)sl.onclick=()=>shareLineupImage(sel);
     el.querySelectorAll('[data-lineup-role]').forEach(s=>s.onchange=e=>setLineupRole(sel,e.target.dataset.lineupRole,e.target.value));
+    el.querySelectorAll('[data-role-multi]').forEach(s=>s.onchange=e=>setLineupRole(sel,e.target.dataset.roleMulti,e.target.dataset.rolePlayer,e.target.checked));
     if(callupViewMode==='pitch')enableLineupDragging(el,sel);
     el.querySelectorAll('[data-lineup-player]').forEach(s=>s.onchange=e=>setLineupPlayer(sel,e.target.dataset.lineupPlayer,e.target.value));
     el.querySelectorAll('[data-lineup-number]').forEach(i=>i.onchange=e=>setLineupNumber(sel,e.target.dataset.lineupNumber,e.target.value));
@@ -1831,12 +1858,12 @@
       let reloading=false;
       navigator.serviceWorker.addEventListener('controllerchange',()=>{
         if(reloading)return;
-        if(sessionStorage.getItem('swReloadV1315')==='1')return;
+        if(sessionStorage.getItem('swReloadV1316')==='1')return;
         reloading=true;
-        sessionStorage.setItem('swReloadV1315','1');
+        sessionStorage.setItem('swReloadV1316','1');
         location.reload();
       });
-      const reg=await navigator.serviceWorker.register('./sw.js?v=1315',{scope:'./',updateViaCache:'none'});
+      const reg=await navigator.serviceWorker.register('./sw.js?v=1316',{scope:'./',updateViaCache:'none'});
       await reg.update();
       if(reg.waiting) reg.waiting.postMessage({type:'SKIP_WAITING'});
     }catch(e){
