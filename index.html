@@ -35,7 +35,7 @@
   <header class="app-header">
     <div>
       <div class="eyebrow">SAINT-PALAIS-SUR-MER</div>
-      <h1>U18 R2 <small style="font-size:11px;color:#65756d;font-weight:700">V1.31.6</small></h1>
+      <h1>U18 R2 <small style="font-size:11px;color:#65756d;font-weight:700">V1.31.7</small></h1>
     </div>
     <div class="header-actions"><span id="syncBadge" class="sync-badge">Local</span><button id="coachBtn" class="btn small secondary" type="button">Accès coach</button><button id="authBtn" class="btn small secondary" type="button">Connexion</button><button id="backupBtn" class="icon-btn" aria-label="Sauvegarde">↥</button></div>
   </header>
@@ -1110,12 +1110,13 @@
     if(yc){ drawYellowCards(ctx,x+w-(yc*12)-12,y+12,yc); }
   }
 
-  function createLineupCanvas(matchId){
+  function createLineupCanvas(matchId,blank=false){
     const m=match(matchId);if(!m)return null;
     const lu=lineupForMatch(matchId,[]),slots=formationSlots(lu.formation);
     const navy='#061c3c', blue='#082f60', ink='#081f42', white='#f8fbff';
     const assigned=new Set(slots.map(s=>lu.slots?.[s.id]?.playerId).filter(Boolean));
     const subs=activePlayers().filter(p=>!assigned.has(p.id)&&state.callups[matchId]?.[p.id]?.status==='Remplaçant');
+    const benchCount=blank?Math.max(3,subs.length):subs.length;
     const yc=id=>activeYellows(id,m.date).length;
     const roleName=value=>roleDisplayNames(value).join(' / ')||'—';
     const W=1536,H=1024,scale=1.5;
@@ -1193,12 +1194,13 @@
     ctx.restore();
     const cardMarks=(x,y,count)=>{const n=Math.min(count,5);for(let i=0;i<n;i++)shadow(()=>rr(x+i*15,y,11,17,2,'#ffdb23','#a67b0a',.8),2,1);if(count>5)txt('+'+(count-5),x+n*15+2,y+9,13,'#fff','bold');};
     slots.forEach(s=>{
-      const e=lu.slots?.[s.id];if(!e?.playerId)return;const p=player(e.playerId);if(!p)return;
+      const e=lu.slots?.[s.id];if(!blank&&!e?.playerId)return;const p=blank?null:player(e.playerId);if(!blank&&!p)return;
       const pos=slotPosition(lu,s),bw=182,bh=65;
       const x=Math.max(px+bw/2+9,Math.min(px+pw-bw/2-9,px+pos.x*pw/100));
       const y=Math.max(py+57,Math.min(py+ph-bh/2-12,py+pos.y*ph/100));
-      const bx=x-bw/2,by=y-bh/2,num=lu.playerNumbers?.[p.id]??e.number??p.number??'—';
+      const bx=x-bw/2,by=y-bh/2,num=blank?'':(lu.playerNumbers?.[p.id]??e.number??p.number??'—');
       shadow(()=>rr(bx,by,bw,bh,15,grad(bx,by,bx+bw,by+bh,['#fff','#eaf1f8']),'#fff',2),7,4,'rgba(6,30,52,.28)');
+      if(blank){rr(bx+4,by+4,47,bh-8,11,'#ffffff','#082f60',2);line(bx+63,by+bh-16,bx+bw-11,by+bh-16,'#aab8c8',1);return;}
       rr(bx+1,by+1,53,bh-2,15,grad(bx,by,bx+53,by+bh,['#0d3869','#041a3a']),'#fff',2);
       txt(num||'—',bx+27,y,36,'#fff','bold','center',48);
       const words=String(p.name||'').trim().split(/\s+/),first=words.shift()||'',last=words.join(' ');
@@ -1212,24 +1214,27 @@
     // Right-hand panels use the reference proportions; dense benches adapt rather than clip.
     const sx=1078,sw=438,sy=167;const benchH=359,ry=559,rh=290;
     const panel=(x,y,w,h,title,ico,ic)=>{shadow(()=>rr(x,y,w,h,22,'#f9fcff','#d0dce8',2),8,5);ctx.save();roundedRect(ctx,x,y,w,h,20);ctx.clip();ctx.fillStyle=grad(x,y,x+w,y+77,['#05234c','#082f60']);ctx.fillRect(x,y,w,77);ctx.restore();icon(ico,x+23,y+20,43,ic);txt(title,x+94,y+39,31,'#fff','bold','left',w-106);};
-    panel(sx,sy,sw,benchH,'Remplaçants · '+subs.length,'people','#fff');
-    const rowH=Math.min(75,Math.floor(252/Math.max(3,subs.length))-7),start=sy+89;
-    subs.forEach((p,i)=>{
-      const yy=start+i*(rowH+7),n=yc(p.id),num=lu.playerNumbers?.[p.id]??p.number??'—';
+    panel(sx,sy,sw,benchH,blank?'Remplaçants':'Remplaçants · '+subs.length,'people','#fff');
+    const rowH=Math.min(75,Math.floor(252/Math.max(3,benchCount))-7),start=sy+89;
+    (blank?Array.from({length:benchCount},()=>null):subs).forEach((p,i)=>{
+      const yy=start+i*(rowH+7),n=blank?0:yc(p.id),num=blank?'':(lu.playerNumbers?.[p.id]??p.number??'—');
       rr(sx+18,yy,sw-36,rowH,17,grad(sx,yy,sx+sw,yy+rowH,['#e8eff6','#dce6f0']));
-      const nb=Math.min(56,rowH-8);rr(sx+33,yy+(rowH-nb)/2,56,nb,12,grad(sx,yy,sx+90,yy+rowH,['#0c3b70','#061c3d']));
+      const nb=Math.min(56,rowH-8);
+      if(blank){rr(sx+33,yy+(rowH-nb)/2,56,nb,Math.min(12,nb/2),'#ffffff','#082f60',2);line(sx+110,yy+rowH-12,sx+sw-72,yy+rowH-12,'#aab8c8',1);icon('shirt',sx+sw-59,yy+(rowH-Math.min(35,rowH-5))/2,Math.min(35,rowH-5),blue);return;}
+      rr(sx+33,yy+(rowH-nb)/2,56,nb,12,grad(sx,yy,sx+90,yy+rowH,['#0c3b70','#061c3d']));
       txt(num||'—',sx+61,yy+rowH/2,Math.min(31,rowH*.56),'#fff','bold','center',48);
       const small=rowH<46;txt(p.name,sx+110,yy+rowH/2-(n&&!small?10:0),Math.min(24,rowH*.54),ink,'bold','left',sw-165-(small&&n?75:0));
       if(n)cardMarks(small?sx+sw-104:sx+111,small?yy+(rowH-17)/2:yy+rowH-21,n);
       icon('shirt',sx+sw-59,yy+(rowH-Math.min(35,rowH-5))/2,Math.min(35,rowH-5),blue);
     });
-    if(!subs.length)txt('Aucun remplaçant',sx+36,sy+120,23,'#536a83');
+    if(!blank&&!subs.length)txt('Aucun remplaçant',sx+36,sy+120,23,'#536a83');
     panel(sx+16,ry,sw-16,rh,'Responsabilités','star','#ffdd43');
     [['Capitaine','captainId','person'],['Penalty','penaltyId','whistle'],['Coups francs','freeKickId','ball'],['Corners','cornerId','flag']].forEach(([label,key,ico],i)=>{
       const yy=ry+95+i*48;icon(ico,sx+38,yy-14,29,navy);
       txt(label+' :',sx+91,yy,23,ink,'bold','left',144);
-      const names=roleDisplayNames(lu.roles?.[key]);
-      if(names.length<=1){txt(names[0]||'—',sx+243,yy,22,ink,'normal','left',sw-259);}
+      const names=blank?[]:roleDisplayNames(lu.roles?.[key]);
+      if(blank){line(sx+243,yy+9,sx+sw-20,yy+9,'#aab8c8',1.3);}
+      else if(names.length<=1){txt(names[0]||'—',sx+243,yy,22,ink,'normal','left',sw-259);}
       else{
         const maxW=sw-259;
         let size=18,lines=[];
@@ -1253,18 +1258,18 @@
     return canvas;
   }
 
-  async function shareLineupImage(matchId){
+  async function shareLineupImage(matchId,blank=false){
     const m=match(matchId);if(!m)return;
     const title=m.label+(m.opponent?' · '+m.opponent:'');
-    const canvas=createLineupCanvas(matchId);
+    const canvas=createLineupCanvas(matchId,blank);
     if(!canvas)return;
     const blob = await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',0.94));
     if(!blob){ toast('Création du JPG impossible'); return; }
-    const fileName=`composition-${(m.label||'match').replace(/[^a-z0-9-_]+/gi,'-').toLowerCase()}-${m.date}.jpg`;
+    const fileName=`composition-${blank?'vierge-':''}${(m.label||'match').replace(/[^a-z0-9-_]+/gi,'-').toLowerCase()}-${m.date}.jpg`;
     const file = new File([blob], fileName, {type:'image/jpeg'});
     try{
       if(navigator.canShare && navigator.canShare({files:[file]}) && navigator.share){
-        await navigator.share({files:[file], title:`Composition ${title}`, text:`Composition ${title}`});
+        await navigator.share({files:[file], title:`Composition ${blank?'vierge · ':''}${title}`, text:`Composition ${blank?'vierge · ':''}${title}`});
         toast('Composition partagée');
         return;
       }
@@ -1411,7 +1416,7 @@
       return `<div class="lineup-slot" data-slot-id="${slot.id}" data-x="${pos.x}" data-y="${pos.y}" style="left:${pos.x}%;top:${pos.y}%"><button type="button" class="slot-role" data-drag-slot="${slot.id}" title="Déplacer ${slot.role} — glisser ou utiliser les flèches">↕ ${esc(slot.role)}</button><div class="slot-yellow-row">${isCaptain?'<span class="captain-badge">C</span>':''}${p?lineupRoleLabels(lineup,p.id,false):''}${yellowBoxes(yc)}</div><div class="slot-control"><input class="slot-number-input" aria-label="Numéro ${slot.role}" type="number" min="1" max="99" inputmode="numeric" data-lineup-number="${slot.id}" value="${entry.number||''}" ${p?'':'disabled'} placeholder="#"><select class="slot-player-select" data-lineup-player="${slot.id}" aria-label="Joueur ${slot.role}">${opts}</select></div></div>`;
     }).join('');
     const assignedIds=new Set(Object.values(lineup.slots||{}).map(x=>x?.playerId).filter(Boolean));
-    const pitchHtml=`<div class="lineup-toolbar"><label>Formation<select id="formationSelect">${formationOptions}</select></label><div class="lineup-share-actions"><button type="button" id="copyLineup" class="btn secondary small">Copier la compo</button><button type="button" id="shareLineup" class="btn secondary small">Partager</button><button type="button" id="resetPositions" class="btn secondary small position-reset">Réinitialiser positions</button></div><div class="lineup-help"><strong>Placement libre :</strong> attrape le petit ↕ au-dessus d’une étiquette pour la déplacer. Les flèches du clavier permettent aussi un réglage fin.</div></div>${rolesHtml}${assignedIds.size!==11?`<div class="pitch-warning">${assignedIds.size}/11 joueurs placés sur le terrain.</div>`:''}<div class="pitch-wrap"><div class="pitch-scroll"><div class="pitch"><div class="pitch-box left"></div><div class="pitch-box right"></div><div class="pitch-goal left"></div><div class="pitch-goal right"></div>${slotNodes}</div></div><div class="bench-grid"><div class="bench-card"><h3>Remplaçants · ${substitutes.length}</h3><div class="bench-list">${substitutes.map(p=>{const num=lineup.playerNumbers?.[p.id]??p.number??'';const yc=yellowCounts[p.id]||0;return `<div class="bench-player numbered"><input class="bench-number-input" type="number" min="1" max="99" inputmode="numeric" aria-label="Numéro ${esc(p.name)}" data-bench-number="${p.id}" value="${num}" placeholder="#"><div class="bench-player-main"><div class="bench-role-row">${lineupRoleLabels(lineup,p.id)}${yellowBoxes(yc)}</div><button class="player-name-btn" onclick="window.App.playerProfile('${p.id}')">${esc(p.name)}</button></div><span class="pill blue">R</span></div>`}).join('')||'<span class="muted">Aucun remplaçant.</span>'}</div></div><div class="bench-card"><h3>Indisponibles / suspendus</h3><div class="bench-list">${unavailable.map(p=>`<div class="bench-player unavailable"><button class="player-name-btn" onclick="window.App.playerProfile('${p.id}')">${esc(p.name)}</button><span class="pill amber">Indispo.</span></div>`).join('')}${suspended.map(p=>`<div class="bench-player suspended"><button class="player-name-btn" onclick="window.App.playerProfile('${p.id}')">${esc(p.name)}</button><span class="pill red">Suspendu</span></div>`).join('')||(!unavailable.length?'<span class="muted">Aucun.</span>':'')}</div></div></div></div>`;
+    const pitchHtml=`<div class="lineup-toolbar"><label>Formation<select id="formationSelect">${formationOptions}</select></label><div class="lineup-share-actions"><button type="button" id="copyLineup" class="btn secondary small">Copier la compo</button><button type="button" id="shareLineup" class="btn secondary small">Partager</button><button type="button" id="shareBlankLineup" class="btn secondary small">Partager une compo vierge</button><button type="button" id="resetPositions" class="btn secondary small position-reset">Réinitialiser positions</button></div><div class="lineup-help"><strong>Placement libre :</strong> attrape le petit ↕ au-dessus d’une étiquette pour la déplacer. Les flèches du clavier permettent aussi un réglage fin.</div></div>${rolesHtml}${assignedIds.size!==11?`<div class="pitch-warning">${assignedIds.size}/11 joueurs placés sur le terrain.</div>`:''}<div class="pitch-wrap"><div class="pitch-scroll"><div class="pitch"><div class="pitch-box left"></div><div class="pitch-box right"></div><div class="pitch-goal left"></div><div class="pitch-goal right"></div>${slotNodes}</div></div><div class="bench-grid"><div class="bench-card"><h3>Remplaçants · ${substitutes.length}</h3><div class="bench-list">${substitutes.map(p=>{const num=lineup.playerNumbers?.[p.id]??p.number??'';const yc=yellowCounts[p.id]||0;return `<div class="bench-player numbered"><input class="bench-number-input" type="number" min="1" max="99" inputmode="numeric" aria-label="Numéro ${esc(p.name)}" data-bench-number="${p.id}" value="${num}" placeholder="#"><div class="bench-player-main"><div class="bench-role-row">${lineupRoleLabels(lineup,p.id)}${yellowBoxes(yc)}</div><button class="player-name-btn" onclick="window.App.playerProfile('${p.id}')">${esc(p.name)}</button></div><span class="pill blue">R</span></div>`}).join('')||'<span class="muted">Aucun remplaçant.</span>'}</div></div><div class="bench-card"><h3>Indisponibles / suspendus</h3><div class="bench-list">${unavailable.map(p=>`<div class="bench-player unavailable"><button class="player-name-btn" onclick="window.App.playerProfile('${p.id}')">${esc(p.name)}</button><span class="pill amber">Indispo.</span></div>`).join('')}${suspended.map(p=>`<div class="bench-player suspended"><button class="player-name-btn" onclick="window.App.playerProfile('${p.id}')">${esc(p.name)}</button><span class="pill red">Suspendu</span></div>`).join('')||(!unavailable.length?'<span class="muted">Aucun.</span>':'')}</div></div></div></div>`;
     const availabilityHtml=`<div class="card" style="margin:10px 0 12px"><div class="section-head"><h3>Disponibilités</h3><span class="pill">${availabilityCounts.Disponible||0} disponibles</span></div><div class="callup-summary" style="margin-bottom:10px"><span class="pill green">${availabilityCounts.Disponible||0} disponibles</span><span class="pill amber">${availabilityCounts.Incertain||0} incertains</span><span class="pill red">${(availabilityCounts.Absent||0)+(availabilityCounts['Blessé']||0)} absents/blessés</span>${availabilityCounts.Suspendu?`<span class="pill red">${availabilityCounts.Suspendu} suspendus</span>`:''}</div><div class="table-wrap"><table class="table"><thead><tr><th>Joueur</th><th>Disponibilité</th></tr></thead><tbody>${activePlayers().map(p=>{const av=matchAvailability(sel,p.id);const susp=av==='Suspendu';return `<tr><td><button class="player-name-btn" onclick="window.App.playerProfile('${p.id}')">${esc(p.name)}</button></td><td>${susp?'<span class="pill red">Suspendu</span>':`<select data-availability-player="${p.id}">${['Disponible','Incertain','Absent','Blessé','Suspendu'].map(o=>`<option ${o===av?'selected':''}>${o}</option>`).join('')}</select>`}</td></tr>`}).join('')}</tbody></table></div></div>`;
     const listHtml=`<div class="table-wrap"><table class="table"><thead><tr><th>Joueur</th><th>Statut</th><th>Prés.</th><th>Non tit.</th><th>Note</th></tr></thead><tbody>${activePlayers().map(p=>{const susp=suspensionForPlayerAtMatch(p.id,sel);const av=matchAvailability(sel,p.id);const val=susp?'Suspendu':(cu[p.id]?.status||'Non convoqué');const total=attendanceTotals(p.id,m.date);const rowClass=val==='Titulaire'?'status-titulaire':val==='Remplaçant'?'status-remplacant':val==='Indisponible'?'status-indisponible':val==='Suspendu'?'status-suspendu':'';return `<tr class="callup-row ${rowClass}"><td><button class="player-name-btn" onclick="window.App.playerProfile('${p.id}')">${esc(p.name)}</button></td><td>${susp?'<span class="pill red">Suspendu</span>':(av==='Absent'||av==='Blessé')?`<span class="pill amber">${esc(av)}</span>`:`<select data-callup-player="${p.id}">${['Titulaire','Remplaçant','Non convoqué','Indisponible','Suspendu'].map(o=>`<option ${o===val?'selected':''}>${o}</option>`).join('')}</select>`}</td><td><strong>${total.present}</strong></td><td><strong>${total.nonStarter}</strong></td><td><input data-note-player="${p.id}" value="${esc(cu[p.id]?.note||'')}" placeholder="Optionnel"></td></tr>`}).join('')}</tbody></table></div><p class="muted" style="margin:9px 2px 0">Astuce : « Reprendre » copie la dernière convocation connue, mais respecte automatiquement les suspensions du match sélectionné.</p>`;
     el.innerHTML=`<div class="section-head"><h2>Convocations</h2><button class="btn secondary" id="copyCallup">Copier</button></div><div class="toolbar"><select id="callupMatchSelect">${ms.map(x=>`<option value="${x.id}" ${x.id===sel?'selected':''}>${esc(x.label)} · ${fmt(x.date)}${x.opponent?' · '+esc(x.opponent):''}</option>`).join('')}</select></div><div class="callup-tools"><button class="btn secondary" id="copyPrevious" ${prev?'':'disabled'}>${prev?`Reprendre ${esc(prev.label)}`:'Aucune convocation précédente'}</button><button class="btn secondary" id="resetCallup">Tout mettre non convoqué</button></div><div class="callup-summary"><span class="pill green">${counts.Titulaire} titulaires</span><span class="pill blue">${counts.Remplaçant} remplaçants</span><span class="pill">${counts['Non convoqué']} non convoqués</span><span class="pill amber">${counts.Indisponible} indisponibles</span>${counts.Suspendu?`<span class="pill red">${counts.Suspendu} suspendus</span>`:''}</div>${availabilityHtml}<div class="segmented callup-view-toggle"><button data-callup-view="list" class="${callupViewMode==='list'?'active':''}">Liste</button><button data-callup-view="pitch" class="${callupViewMode==='pitch'?'active':''}">Terrain</button></div>${callupViewMode==='pitch'?pitchHtml:listHtml}`;
@@ -1424,6 +1429,7 @@
     const rp=el.querySelector('#resetPositions'); if(rp)rp.onclick=()=>resetLineupPositions(sel);
     const cl=el.querySelector('#copyLineup'); if(cl)cl.onclick=()=>copyLineupSummary(sel);
     const sl=el.querySelector('#shareLineup'); if(sl)sl.onclick=()=>shareLineupImage(sel);
+    const sb=el.querySelector('#shareBlankLineup');if(sb)sb.onclick=()=>shareLineupImage(sel,true);
     el.querySelectorAll('[data-lineup-role]').forEach(s=>s.onchange=e=>setLineupRole(sel,e.target.dataset.lineupRole,e.target.value));
     el.querySelectorAll('[data-role-multi]').forEach(s=>s.onchange=e=>setLineupRole(sel,e.target.dataset.roleMulti,e.target.dataset.rolePlayer,e.target.checked));
     if(callupViewMode==='pitch')enableLineupDragging(el,sel);
@@ -1858,12 +1864,12 @@
       let reloading=false;
       navigator.serviceWorker.addEventListener('controllerchange',()=>{
         if(reloading)return;
-        if(sessionStorage.getItem('swReloadV1316')==='1')return;
+        if(sessionStorage.getItem('swReloadV1317')==='1')return;
         reloading=true;
-        sessionStorage.setItem('swReloadV1316','1');
+        sessionStorage.setItem('swReloadV1317','1');
         location.reload();
       });
-      const reg=await navigator.serviceWorker.register('./sw.js?v=1316',{scope:'./',updateViaCache:'none'});
+      const reg=await navigator.serviceWorker.register('./sw.js?v=1317',{scope:'./',updateViaCache:'none'});
       await reg.update();
       if(reg.waiting) reg.waiting.postMessage({type:'SKIP_WAITING'});
     }catch(e){
