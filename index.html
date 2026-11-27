@@ -26,13 +26,14 @@
 .sync-badge{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}.sync-badge.syncing{background:#eef3f0;color:#466157}.sync-badge.error{background:#fde8e8;color:#8b2525}.history-list{display:flex;flex-direction:column;gap:8px;max-height:260px;overflow:auto}.history-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;border:1px solid var(--line);border-radius:11px;background:#f8faf9}.history-main{min-width:0}.history-main strong{display:block;font-size:12px}.history-main small{display:block;color:var(--muted);font-size:10px}.divider{height:1px;background:var(--line);margin:14px 0}.coach-box{padding:12px;border:1px solid var(--line);border-radius:14px;background:#f8faf9}.coach-box h3{font-size:13px;margin:0 0 6px}.backup-status{font-size:11px;padding:8px 10px;border-radius:10px;background:#eef3f0;color:#466157}.backup-status.ok{background:#e1f4e9;color:#17603c}.backup-status.warn{background:#fff4d6;color:#754c00}.backup-status.error{background:#fde8e8;color:#8b2525}@media(max-width:640px){.header-actions{gap:5px}.sync-badge{display:none}}
 @media(max-width:640px){.header-actions .btn{padding:8px 9px;font-size:11px}.app-header h1{font-size:22px}}
 .opponent-hero{background:linear-gradient(135deg,#1e5d8e,#397aa7);color:#fff;border:0}.opponent-hero .muted{color:rgba(255,255,255,.82)}.opponent-status{border-radius:16px;padding:14px;margin:12px 0;border:1px solid var(--line)}.opponent-status.none_detected{background:#edf8f1;border-color:#b9dbc6}.opponent-status.suspended{background:#fde8e8;border-color:#e5aaaa}.opponent-status.incomplete{background:#fff8e8;border-color:#e6cd8f}.opponent-status.pending{background:#e7f2fb;border-color:#bdd5e8}.opponent-player{border:1px solid var(--line);border-radius:14px;padding:12px;background:#fff;margin-top:9px}.opponent-player strong{display:block}.opponent-sources{display:grid;gap:7px;margin-top:10px}.opponent-source{display:flex;align-items:center;justify-content:space-between;gap:9px;border:1px solid var(--line);border-radius:12px;padding:10px;background:#fff}.opponent-source a{color:var(--blue);font-weight:800;text-decoration:none;overflow-wrap:anywhere}.opponent-meta{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}.callup-row.status-suspendu{background:#fde8e8}.callup-row.status-suspendu select{background:#fff0f0;border:2px solid #c95858;font-weight:800;color:#8a2020}@media(max-width:640px){.bottom-nav button small{font-size:8px}.bottom-nav button{font-size:17px}}
+.readonly-mode .yellow-purge-action{display:none}
 </style>
 </head>
 <body>
   <header class="app-header">
     <div>
       <div class="eyebrow">SAINT-PALAIS-SUR-MER</div>
-      <h1>U18 R2 <small style="font-size:11px;color:#65756d;font-weight:700">V1.31.1</small></h1>
+      <h1>U18 R2 <small style="font-size:11px;color:#65756d;font-weight:700">V1.31.2</small></h1>
     </div>
     <div class="header-actions"><span id="syncBadge" class="sync-badge">Local</span><button id="coachBtn" class="btn small secondary" type="button">Accès coach</button><button id="authBtn" class="btn small secondary" type="button">Connexion</button><button id="backupBtn" class="icon-btn" aria-label="Sauvegarde">↥</button></div>
   </header>
@@ -151,6 +152,15 @@
     </form>
   </dialog>
 
+  <dialog id="yellowPurgeDialog" class="modal">
+    <form method="dialog">
+      <div class="modal-head"><h2>Match purgé</h2><button type="button" class="icon-btn" id="yellowPurgeClose">×</button></div>
+      <p id="yellowPurgeInfo" class="muted"></p>
+      <label>Match de suspension effectivement purgé<select id="yellowPurgeMatch" required></select></label>
+      <p class="muted">Confirme uniquement après avoir vérifié la décision officielle et que le joueur n'a pas participé. Les cartons restent dans l'historique.</p>
+      <div class="actions"><button type="button" class="btn secondary" id="yellowPurgeCancel">Annuler</button><button type="button" class="btn primary" id="yellowPurgeConfirm">Confirmer le match purgé</button></div>
+    </form>
+  </dialog>
   <dialog id="seasonDetailDialog" class="modal">
     <form method="dialog">
       <div class="modal-head"><div><h2 id="seasonDetailTitle">Détail saison</h2><div id="seasonDetailSub" class="muted"></div></div><button type="button" id="seasonDetailClose" class="icon-btn" aria-label="Fermer">×</button></div>
@@ -304,7 +314,48 @@
   function nextMatch(ref=todayISO()){ return sortedMatches().find(m=>m.date>=ref && (m.status||'À venir')==='À venir') || null; }
   function addMonths(date, delta){ const d=new Date(date.getTime()); const day=d.getDate(); d.setDate(1); d.setMonth(d.getMonth()+delta); const max=new Date(d.getFullYear(),d.getMonth()+1,0).getDate(); d.setDate(Math.min(day,max)); return d; }
   function dateISO(d){ return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-'); }
-  function activeYellows(playerId, ref=todayISO()){ const end=parseDate(ref), start=addMonths(end,-(state.settings.yellowWindowMonths||3)); return state.yellows.filter(y=>y.playerId===playerId && parseDate(y.date)>=start && parseDate(y.date)<=end); }
+  function activeYellows(playerId, ref=todayISO()){ const end=parseDate(ref), start=addMonths(end,-(state.settings.yellowWindowMonths||3)); return state.yellows.filter(y=>y.playerId===playerId && parseDate(y.date)>=start && parseDate(y.date)<=end && (!y.yellowPurge?.date||y.yellowPurge.date>ref)); }
+  function yellowPurgeBatch(playerId,ref=todayISO()){
+    const n=Number(state.settings.yellowThreshold)||3;
+    return [...activeYellows(playerId,ref)].sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id)).slice(0,n);
+  }
+  function yellowPurgeCandidates(playerId,batch,ref=todayISO()){
+    if(batch.length<(Number(state.settings.yellowThreshold)||3))return [];
+    const after=batch[batch.length-1].date;
+    return sortedMatches().filter(m=>{
+      if(m.status!=='Terminé'||m.date<=after||m.date>ref)return false;
+      const st=state.stats?.[m.id]?.[playerId];
+      const cu=state.callups?.[m.id]?.[playerId]?.status;
+      if(st?.played===true)return false;
+      if(st?.played!==false&&(cu==='Titulaire'||cu==='Remplaçant'))return false;
+      return !state.yellows.some(y=>y.playerId===playerId&&y.yellowPurge?.matchId===m.id);
+    });
+  }
+  function openYellowPurge(playerId){
+    if(!canEdit()){toast('Connexion propriétaire requise');return;}
+    const batch=yellowPurgeBatch(playerId), candidates=yellowPurgeCandidates(playerId,batch);
+    if(!candidates.length){toast('Aucun match terminé éligible après le dernier jaune de la série');return;}
+    const d=document.getElementById('yellowPurgeDialog');
+    d.dataset.playerId=playerId;
+    document.getElementById('yellowPurgeInfo').textContent=(player(playerId)?.name||'Joueur')+' · '+batch.length+' avertissements à clôturer';
+    document.getElementById('yellowPurgeMatch').innerHTML='<option value="">— Sélectionner le match —</option>'+candidates.map(m=>`<option value="${esc(m.id)}">${fmt(m.date)} · ${esc(m.label)} · ${esc(m.opponent||'')}</option>`).join('');
+    d.showModal();
+  }
+  function confirmYellowPurge(){
+    if(!canEdit()){toast('Connexion propriétaire requise');return;}
+    const d=document.getElementById('yellowPurgeDialog'),pid=d.dataset.playerId,mid=document.getElementById('yellowPurgeMatch').value;
+    const batch=yellowPurgeBatch(pid), m=yellowPurgeCandidates(pid,batch).find(x=>x.id===mid);
+    if(!m){toast('Sélectionne un match terminé et éligible');return;}
+    const purge={id:'yp'+Date.now(),date:m.date,matchId:m.id,confirmedAt:new Date().toISOString()};
+    batch.forEach(y=>{y.yellowPurge={...purge};});
+    d.close();save();toast('Match purgé · compteur actualisé');
+  }
+  function undoYellowPurge(id){
+    if(!canEdit()){toast('Connexion propriétaire requise');return;}
+    if(!confirm('Annuler cette validation et réactiver les avertissements encore dans la période de 3 mois ?'))return;
+    state.yellows.forEach(y=>{if(y.yellowPurge?.id===id)delete y.yellowPurge;});
+    save();toast('Validation annulée');
+  }
   function redSuspension(red){
     const n=red.decision==='decided' && red.sanctionTotal ? Number(red.sanctionTotal) : 1;
     if(red.closed) return {matchIds:[],purgedIds:[],pendingIds:[],returnMatch:null,n,purgedCount:n,remaining:0};
@@ -1356,7 +1407,7 @@
   }
 
   function renderDiscipline(){ const el=document.getElementById('view-discipline'); const ps=activePlayers(); const ref=todayISO(); const activeReds=state.reds.filter(r=>!r.closed); const redRows=activeReds.map(r=>{const p=player(r.playerId),s=redSuspension(r),rm=s.returnMatch;const pending=s.pendingIds.map(id=>{const mm=match(id);return esc((mm?.label||'?')+' ('+fmt(mm?.date)+')')}).join(', ');return `<div class="list-row"><div class="list-main"><button class="player-name-btn" onclick="window.App.playerProfile('${r.playerId}')">${esc(p?.name||'?')}</button><span class="muted"> · rouge ${fmt(r.date)} · ${r.decision==='decided'?`${s.purgedCount}/${s.n} match(s) purgé(s) · ${s.remaining} restant(s)`:`Commission en attente · ${s.purgedCount}/1 match provisoire purgé`}${pending?' · prochains à purger : '+pending:''}${rm?' · retour possible : '+esc(rm.label)+' ('+fmt(rm.date)+')':''}</span></div><button class="btn small secondary" onclick="window.App.editRed('${r.id}')">Gérer</button></div>`}).join('');
-    el.innerHTML=`<div class="section-head"><h2>Discipline</h2></div><div class="discipline-actions"><button id="addYellow" class="btn yellow">+ Carton jaune</button><button id="addRed" class="btn red">+ Carton rouge</button></div><div class="card" style="margin-top:12px"><p class="muted" style="margin:0">Les jaunes sont calculés sur ${state.settings.yellowWindowMonths} mois glissants. Pour les rouges, un match ne compte comme purgé que lorsqu’il est marqué « Terminé » ; un match « Déplacé » est ignoré.</p></div><div class="section-head"><h3>Jaunes et rouges actifs</h3></div><div class="list">${ps.map(p=>{const s=yellowStatus(p,ref);const yellows=activeYellows(p.id,ref);const reds=activeReds.filter(r=>r.playerId===p.id);const hasRed=reds.length>0;const details=[];if(yellows.length)details.push('Jaune'+(yellows.length>1?'s':'')+' : '+yellows.map(y=>`${match(y.matchId)?.label||'?'} · ${fmt(y.date)}`).join(' · '));if(hasRed)details.push(...reds.map(r=>{const rp=redSuspension(r);return `Rouge ${fmt(r.date)} · ${rp.purgedCount}/${rp.n} purgé(s) · ${rp.remaining} restant(s)`;}));const badge=hasRed?`<span class="pill red">rouge actif</span>`:`<span class="pill ${s.cls}">${s.n} · ${s.text}</span>`;return `<div class="list-row ${hasRed?'discipline-active-red':''}"><div class="list-main"><button class="player-name-btn" onclick="window.App.playerProfile('${p.id}')">${esc(p.name)}</button><span class="muted">${details.join(' | ')||'Aucun carton actif'}</span></div>${badge}</div>`}).join('')}</div><div class="section-head" style="margin-top:18px"><h3>Historique des jaunes</h3></div><div class="list">${[...state.yellows].sort((a,b)=>b.date.localeCompare(a.date)).map(y=>`<div class="list-row"><div class="list-main"><strong>${esc(player(y.playerId)?.name||'?')}</strong><span class="muted">${esc(match(y.matchId)?.label||'Match')} · ${fmt(y.date)}</span></div><div style="display:flex;gap:6px"><button class="btn small secondary" onclick="window.App.editYellow('${y.id}')">Modifier</button><button class="btn small danger" onclick="window.App.deleteYellow('${y.id}')">Supprimer</button></div></div>`).join('')||'<div class="empty">Aucun carton jaune saisi.</div>'}</div><div class="section-head" style="margin-top:18px"><h3>Rouges / suspensions</h3></div><div class="list">${redRows||'<div class="empty">Aucun rouge actif.</div>'}</div>`;
+    el.innerHTML=`<div class="section-head"><h2>Discipline</h2></div><div class="discipline-actions"><button id="addYellow" class="btn yellow">+ Carton jaune</button><button id="addRed" class="btn red">+ Carton rouge</button></div><div class="card" style="margin-top:12px"><p class="muted" style="margin:0">Les jaunes sont calculés sur ${state.settings.yellowWindowMonths} mois glissants. Au seuil de suspension, « Match purgé » permet de clôturer la série après confirmation, sans effacer l’historique. Pour les rouges, un match ne compte comme purgé que lorsqu’il est marqué « Terminé » ; un match « Déplacé » est ignoré.</p></div><div class="section-head"><h3>Jaunes et rouges actifs</h3></div><div class="list">${ps.map(p=>{const s=yellowStatus(p,ref);const yellows=activeYellows(p.id,ref);const reds=activeReds.filter(r=>r.playerId===p.id);const hasRed=reds.length>0;const details=[];if(yellows.length)details.push('Jaune'+(yellows.length>1?'s':'')+' : '+yellows.map(y=>`${match(y.matchId)?.label||'?'} · ${fmt(y.date)}`).join(' · '));if(hasRed)details.push(...reds.map(r=>{const rp=redSuspension(r);return `Rouge ${fmt(r.date)} · ${rp.purgedCount}/${rp.n} purgé(s) · ${rp.remaining} restant(s)`;}));const badge=hasRed?`<span class="pill red">rouge actif</span>`:`<span class="pill ${s.cls}">${s.n} · ${s.text}</span>`;const purgeBtn=s.n>=state.settings.yellowThreshold?`<button type="button" class="btn small primary yellow-purge-action" onclick="window.App.openYellowPurge('${p.id}')">Match purgé</button>`:'';return `<div class="list-row ${hasRed?'discipline-active-red':''}"><div class="list-main"><button class="player-name-btn" onclick="window.App.playerProfile('${p.id}')">${esc(p.name)}</button><span class="muted">${details.join(' | ')||'Aucun carton actif'}</span></div><div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">${badge}${purgeBtn}</div></div>`}).join('')}</div><div class="section-head" style="margin-top:18px"><h3>Historique des jaunes</h3></div><div class="list">${[...state.yellows].sort((a,b)=>b.date.localeCompare(a.date)).map(y=>`<div class="list-row"><div class="list-main"><strong>${esc(player(y.playerId)?.name||'?')}</strong><span class="muted">${esc(match(y.matchId)?.label||'Match')} · ${fmt(y.date)}${y.yellowPurge?` · Match purgé le ${fmt(y.yellowPurge.date)}`:''}</span></div><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${y.yellowPurge&&state.yellows.find(x=>x.yellowPurge?.id===y.yellowPurge.id)?.id===y.id?`<button class="btn small secondary yellow-purge-action" onclick="window.App.undoYellowPurge('${y.yellowPurge.id}')">Annuler purge</button>`:''}<button class="btn small secondary" onclick="window.App.editYellow('${y.id}')">Modifier</button><button class="btn small danger" onclick="window.App.deleteYellow('${y.id}')">Supprimer</button></div></div>`).join('')||'<div class="empty">Aucun carton jaune saisi.</div>'}</div><div class="section-head" style="margin-top:18px"><h3>Rouges / suspensions</h3></div><div class="list">${redRows||'<div class="empty">Aucun rouge actif.</div>'}</div>`;
     el.querySelector('#addYellow').onclick=()=>openDiscipline('yellow'); el.querySelector('#addRed').onclick=()=>openDiscipline('red');
   }
 
@@ -1686,6 +1737,8 @@
     reopenMatch,
     editYellow:(id)=>openDiscipline('yellow',id),
     deleteYellow,
+    openYellowPurge,
+    undoYellowPurge,
     editRed:(id)=>openDiscipline('red',id),
     goCallups:(id)=>{sessionStorage.setItem('callupMatch',id);view('callups');},
     goLineup:(id)=>{sessionStorage.setItem('callupMatch',id);callupViewMode='pitch';sessionStorage.setItem('callupViewMode','pitch');view('callups');},
@@ -1697,6 +1750,9 @@
     playerProfile:openPlayerProfile
   };
 
+  document.getElementById('yellowPurgeClose').onclick=()=>document.getElementById('yellowPurgeDialog').close();
+  document.getElementById('yellowPurgeCancel').onclick=()=>document.getElementById('yellowPurgeDialog').close();
+  document.getElementById('yellowPurgeConfirm').onclick=confirmYellowPurge;
   document.getElementById('seasonDetailClose').onclick=()=>document.getElementById('seasonDetailDialog').close();
   document.getElementById('seasonDetailOpenStats').onclick=()=>{const d=document.getElementById('seasonDetailDialog');const mode=d.dataset.mode||'all';d.close();statsMode='season';statsCompetitionMode=mode;sessionStorage.setItem('statsCompetitionMode',mode);view('stats');};
   document.getElementById('disciplineSummaryClose').onclick=()=>document.getElementById('disciplineSummaryDialog').close();
@@ -1718,12 +1774,12 @@
       let reloading=false;
       navigator.serviceWorker.addEventListener('controllerchange',()=>{
         if(reloading)return;
-        if(sessionStorage.getItem('swReloadV1311')==='1')return;
+        if(sessionStorage.getItem('swReloadV1312')==='1')return;
         reloading=true;
-        sessionStorage.setItem('swReloadV1311','1');
+        sessionStorage.setItem('swReloadV1312','1');
         location.reload();
       });
-      const reg=await navigator.serviceWorker.register('./sw.js?v=1311',{scope:'./',updateViaCache:'none'});
+      const reg=await navigator.serviceWorker.register('./sw.js?v=1312',{scope:'./',updateViaCache:'none'});
       await reg.update();
       if(reg.waiting) reg.waiting.postMessage({type:'SKIP_WAITING'});
     }catch(e){
